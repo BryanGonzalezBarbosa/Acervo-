@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Acervo | Preservando la Música Purépecha</title>
+    <link rel="stylesheet" href="style.css">
+    
+    <!-- Script oficial de Google para el Login -->
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<!-- Cambia la clase a 'role-user' para ocultar las opciones de edición -->
+<body class="role-admin"> 
+    
+    <nav class="navbar">
+        <div class="logo">ACERVO<span>.</span></div>
+        <ul class="nav-links">
+            <li><a href="#" onclick="showSection('inicio')">Inicio</a></li>
+            <li><a href="#" onclick="showSection('contenido')">Contenido</a></li>
+            <li class="admin-only"><a href="#" onclick="showSection('edicion')">Edición</a></li>
+            <li><a href="#" onclick="showSection('login')" class="btn-login">Iniciar Sesión</a></li>
+        </ul>
+    </nav>
+
+    <main class="container">
+        <!-- SECCIÓN: INICIO -->
+        <section id="inicio" class="content-section">
+            <div class="hero">
+                <h1>Preservando la música Purépecha</h1>
+                <p>Un espacio dedicado a la salvaguarda de partituras, audios y textos literarios de nuestra cultura.</p>
+                <button class="btn-primary" onclick="showSection('contenido')">Explorar Biblioteca</button>
+            </div>
+        </section>
+
+        <!-- SECCIÓN: CONTENIDO -->
+        <section id="contenido" class="content-section" style="display:none;">
+            <div class="section-header">
+                <h2>Biblioteca Digital</h2>
+                
+                <!-- Filtros Principales -->
+                <div class="custom-filters">
+                    <button class="filter-chip active" data-filter="all">Todo</button>
+                    <button class="filter-chip" data-filter="musica">Música</button>
+                    <button class="filter-chip" data-filter="libro">Libros</button>
+                    <button class="filter-chip" data-filter="partitura">Partituras</button>
+                </div>
+
+                <!-- SUB-FILTROS: Género y Autor -->
+                <div class="sub-filters">
+                    <select id="filter-genre" class="select-premium">
+                        <option value="all">Todos los Géneros</option>
+                        <option value="pirekua">Pirekua</option>
+                        <option value="son">Son Abajeño</option>
+                        <option value="valona">Valona</option>
+                    </select>
+                    <select id="filter-author" class="select-premium">
+                        <option value="all">Todos los Autores</option>
+                        <option value="autor-1">Atilano López</option>
+                        <option value="autor-2">Los Folkloristas</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="grid-contenido" id="main-grid">
+                <!-- El contenido se cargará dinámicamente desde la BD a través de script.js -->
+            </div>
+        </section>
+
+        <!-- MODAL DE DETALLE (Ventana emergente) -->
+        <div id="modal-detalle" class="modal">
+            <div class="modal-content">
+                <span class="close-modal" onclick="closeDetail()">&times;</span>
+                <div class="modal-body">
+                    <div class="modal-img" id="modal-img"></div>
+                    <div class="modal-info">
+                        <h2 id="modal-titulo">Título</h2>
+                        <h4 id="modal-subtitulo">Autor - Género</h4>
+                        <p id="modal-descripcion">Descripción detallada aquí...</p>
+                        
+                        <div class="player-container" id="player-section">
+                            <!-- Preview para todos -->
+                            <div class="audio-player">
+                                <p id="preview-tag">Reproduciendo: <strong>Prueba de 30 seg.</strong></p>
+                                <audio controls id="main-audio">
+                                    <source src="" type="audio/mpeg">
+                                </audio>
+                            </div>
+                        </div>
+
+                        <div class="modal-actions">
+                            <button class="btn-primary" id="btn-full-play">Escuchar Completo</button>
+                            <!-- Botón de descarga: Se ocultará si no es admin/editor o registrado -->
+                            <button class="btn-secondary admin-only" id="btn-download">Descargar PDF/MP3</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- SECCIÓN: EDICIÓN -->
+        <section id="edicion" class="content-section" style="display:none;">
+            
+            <!-- MUESTRA ESTO SI ES UN USUARIO NORMAL -->
+            <div class="access-denied-message">
+                <div class="error-icon">[!]</div>
+                <h2>Acceso Restringido</h2>
+                <p>No tienes los permisos necesarios para editar o agregar contenido. Si crees que esto es un error, comunícate con el administrador del sistema en <strong>soporte@acervo-purepecha.org</strong>.</p>
+            </div>
+
+            <!-- MUESTRA ESTO SI ES ADMIN O EDITOR -->
+            <div class="admin-panel admin-only">
+                <header class="admin-header">
+                    <h2>Panel de Carga Cultural</h2>
+                    <p>Añade nuevo material al acervo. Por favor, llena todos los campos con precisión.</p>
+                </header>
+
+                <form id="form-carga" class="upload-form">
+                    <div class="form-grid">
+                        <!-- Columna Izquierda: Datos Básicos -->
+                        <div class="form-column">
+                            <div class="input-group">
+                                <label>Tipo de Contenido</label>
+                                <select id="tipo-contenido" class="select-premium" required onchange="toggleFormFields()">
+                                    <option value="">Selecciona una opción...</option>
+                                    <option value="sencillo">Sencillo (Una sola canción)</option>
+                                    <option value="disco">Disco / Álbum Completo</option>
+                                    <option value="libro">Libro</option>
+                                    <option value="partitura">Partitura</option>
+                                </select>
+                            </div>
+
+                            <div class="input-group">
+                                <label>Título del Material</label>
+                                <input type="text" id="input-titulo" placeholder="Ej: Pirekua de la Sierra" required>
+                            </div>
+
+                            <div class="input-group">
+                                <label>Autor / Intérprete</label>
+                                <input type="text" id="input-autor" placeholder="Nombre completo" required>
+                            </div>
+                        </div>
+
+                        <!-- Columna Derecha: Multimedia -->
+                        <div class="form-column">
+                            <div class="input-group">
+                                <label>Imagen de Portada</label>
+                                <input type="file" id="input-portada" accept="image/*" class="file-input">
+                            </div>
+
+                            <div class="input-group" id="caja-archivo-unico">
+                                <label id="label-archivo-unico">Archivo (MP3, PDF, etc.)</label>
+                                <input type="file" id="input-archivo" class="file-input">
+                            </div>
+
+                            <div class="input-group">
+                                <label>Descripción / Contexto Histórico</label>
+                                <textarea id="input-descripcion" rows="4" placeholder="Escribe aquí la importancia de esta pieza..."></textarea>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- SECCIÓN DINÁMICA: SOLO PARA DISCOS -->
+                    <div id="caja-disco" class="special-fields" style="display:none;">
+                        <hr>
+                        <div class="input-group">
+                            <label>Número de canciones que integran el disco</label>
+                            <input type="number" id="num-tracks" min="2" placeholder="Ej: 10" onchange="generateTrackInputs()">
+                        </div>
+                        
+                        <div id="lista-canciones" class="tracks-grid">
+                            <!-- Aquí se generan las tarjetas de cada canción -->
+                        </div>
+                    </div>
+
+                    <div class="form-footer">
+                        <div class="meta-info-preview">
+                            <span>Agregado por: <strong>Admin_Emmanuel</strong></span> | 
+                            <span>Fecha: <strong>07/05/2026</strong></span>
+                        </div>
+                        <button type="submit" class="btn-primary">Guardar en el Acervo</button>
+                    </div>
+                </form>
+            </div>
+        </section>
+
+        <!-- SECCIÓN: LOGIN / REGISTRO -->
+        <section id="login" class="content-section" style="display:none;">
+            <div class="login-container">
+                <div class="login-box" style="text-align: center;">
+                    <h2>Bienvenido al Acervo</h2>
+                    <p>Usa tu cuenta institucional (@umich.mx) para acceso total o un correo personal para modo invitado.</p>
+                    
+                    <!-- Configurador Invisible de Google (Ya tiene tu llave maestra) -->
+                    <div id="g_id_onload"
+                         data-client_id="802014990328-2g4h4u4573mb1ldjjcsqbn4rm88fmja4.apps.googleusercontent.com"
+                         data-context="signin"
+                         data-ux_mode="popup"
+                         data-callback="manejarRespuestaGoogle"
+                         data-auto_prompt="false">
+                    </div>
+
+                    <!-- Botón Visual de Google centrado -->
+                    <div style="display: flex; justify-content: center; margin-top: 30px; margin-bottom: 10px;">
+                        <div class="g_id_signin"
+                             data-type="standard"
+                             data-shape="rectangular"
+                             data-theme="outline"
+                             data-text="signin_with"
+                             data-size="large"
+                             data-logo_alignment="left">
+                        </div>
+                    </div>
+                    
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <script src="script.js"></script>
+</body>
+</html>
