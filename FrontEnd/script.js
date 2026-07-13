@@ -55,8 +55,10 @@ if(authorSelect) authorSelect.addEventListener('change', applyFilters);
 function openDetail(titulo, autor, genero, tipo, desc) {
     const modal = document.getElementById('modal-detalle');
     
+    // Ahora tanto el admin como la comunidad umich tienen permisos de visualización extendidos
     const isRegistered = document.body.classList.contains('role-admin') || 
-                         document.body.classList.contains('role-editor');
+                         document.body.classList.contains('role-editor') ||
+                         document.body.classList.contains('role-umich');
 
     document.getElementById('modal-titulo').innerText = titulo;
     document.getElementById('modal-subtitulo').innerText = `${autor} • ${genero}`;
@@ -67,12 +69,12 @@ function openDetail(titulo, autor, genero, tipo, desc) {
     const btnDownload = document.getElementById('btn-download');
 
     if (isRegistered) {
-        previewTag.innerHTML = "✨ Acceso Completo habilitado";
+        previewTag.innerHTML = "Acceso Completo habilitado";
         previewTag.style.color = "#10b981"; 
         if(btnFull) btnFull.style.display = "none";
         if(btnDownload) btnDownload.style.display = "inline-block";
     } else {
-        previewTag.innerHTML = "⚠️ Modo Prueba: <strong>30 segundos disponibles</strong>";
+        previewTag.innerHTML = "Modo Prueba: <strong>30 segundos disponibles</strong>";
         previewTag.style.color = "#ef4444"; 
         if(btnFull) btnFull.style.display = "inline-block";
         if(btnDownload) btnDownload.style.display = "none";
@@ -323,9 +325,47 @@ function cargarLibrosDesdeBD() {
 // 8. FUNCIONES AUXILIARES Y DE GOOGLE
 // ==========================================
 function manejarRespuestaGoogle(respuesta) {
-    console.log("¡El usuario se logueó con éxito!");
-    console.log("Este es el Token que nos mandó Google:", respuesta.credential);
-    alert("¡Inicio de sesión exitoso! (Revisa la consola)");
+    const base64Url = respuesta.credential.split('.')[1];
+    const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+    const jsonPayload = decodeURIComponent(atob(base64).split('').map(function(c) {
+        return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
+    }).join(''));
+
+    const datosUsuario = JSON.parse(jsonPayload);
+    const correo = datosUsuario.email;
+    const nombre = datosUsuario.given_name;
+
+    console.log("Usuario identificado: ", correo);
+
+    // 🔴 1. LISTAS VIP (Pon los correos reales aquí)
+    const listaAdmins = ['bryan.eduardo.gonzalez.b@gmail.com', 'emmanuel@umich.mx', 'profesor@umich.mx'];
+    const listaEditores = ['editor1@umich.mx', 'editor2@gmail.com']; 
+
+    // 🔴 2. ASIGNACIÓN DE ROLES
+    if (listaAdmins.includes(correo)) {
+        // NIVEL 1: Dioses del Olimpo (Admins)
+        alert("¡Bienvenido Admin " + nombre + "! Tienes control total y gestión de roles.");
+        document.body.className = 'role-admin'; 
+        showSection('edicion'); 
+        
+    } else if (listaEditores.includes(correo)) {
+        // NIVEL 2: Editores (Suben contenido)
+        alert("¡Hola " + nombre + "! Tienes permisos de Editor en el Acervo.");
+        document.body.className = 'role-editor'; 
+        showSection('edicion'); 
+        
+    } else if (correo.endsWith('@umich.mx')) {
+        // NIVEL 3: Comunidad Nicolaita
+        alert("¡Bienvenido, " + nombre + "! Acceso institucional verificado.");
+        document.body.className = 'role-umich'; 
+        showSection('contenido'); 
+        
+    } else {
+        // NIVEL 4: Mortales / Invitados
+        alert("Hola " + nombre + ". Has ingresado como invitado (Acceso 30 seg).");
+        document.body.className = 'role-user'; 
+        showSection('contenido'); 
+    }
 }
 
 function abrirLibro(url_pdf) {
@@ -337,6 +377,29 @@ function reproducircancion(titulo, genero, url_audio) {
     const reproductor = document.getElementById('main-audio');
     reproductor.src = url_audio;
     reproductor.play(); 
+}
+
+// ==========================================
+// 9. LA TRAMPA DE LOS 30 SEGUNDOS (SEGURIDAD)
+// ==========================================
+const reproductorSeguro = document.getElementById('main-audio');
+
+if (reproductorSeguro) {
+    reproductorSeguro.addEventListener('timeupdate', function() {
+        // Tienen acceso completo el administrador Y la comunidad nicolaita
+        const tieneAccesoCompleto = document.body.classList.contains('role-admin') || 
+                                    document.body.classList.contains('role-editor') ||
+                                    document.body.classList.contains('role-umich');
+        
+        // Si NO está en la lista chida y llega a 30 segundos, cuello.
+        if (!tieneAccesoCompleto && reproductorSeguro.currentTime >= 30) {
+            reproductorSeguro.pause(); 
+            reproductorSeguro.currentTime = 0; 
+            
+            alert("¡Tiempo de prueba terminado! Inicia sesión con tu cuenta institucional para escuchar el archivo completo.");
+            closeDetail(); 
+        }
+    });
 }
 
 // Arranca al cargar

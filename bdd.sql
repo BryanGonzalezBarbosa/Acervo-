@@ -12,7 +12,7 @@ CREATE TABLE roles (
 );
 
 CREATE TABLE categorias_documento (
-    id_categoria INT PRIMARY KEY AUTO_INCREMENT,
+    id_categoria INT PRIMARY KEY AUTO_INC   REMENT,
     nombre_categoria VARCHAR(100) NOT NULL -- Ej: Recetario, Partitura, Lírica
 );
 
