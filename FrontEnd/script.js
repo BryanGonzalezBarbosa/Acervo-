@@ -24,8 +24,8 @@ const authorSelect = document.getElementById('filter-author');
 function applyFilters() {
     const items = document.querySelectorAll('.item-biblioteca');
     const activeCategory = document.querySelector('.filter-chip.active').dataset.filter;
-    const activeGenre = genreSelect.value;
-    const activeAuthor = authorSelect.value;
+    const activeGenre = genreSelect ? genreSelect.value : 'all';
+    const activeAuthor = authorSelect ? authorSelect.value : 'all';
 
     items.forEach(item => {
         const catMatch = activeCategory === 'all' || item.dataset.category === activeCategory;
@@ -41,7 +41,8 @@ function applyFilters() {
 }
 
 filters.forEach(f => f.addEventListener('click', (e) => {
-    document.querySelector('.filter-chip.active').classList.remove('active');
+    const act = document.querySelector('.filter-chip.active');
+    if(act) act.classList.remove('active');
     e.target.classList.add('active');
     applyFilters();
 }));
@@ -69,13 +70,17 @@ function openDetail(titulo, autor, genero, tipo, desc) {
     const btnDownload = document.getElementById('btn-download');
 
     if (isRegistered) {
-        previewTag.innerHTML = "Acceso Completo habilitado";
-        previewTag.style.color = "#10b981"; 
+        if(previewTag) {
+            previewTag.innerHTML = "Acceso Completo habilitado";
+            previewTag.style.color = "#10b981"; 
+        }
         if(btnFull) btnFull.style.display = "none";
         if(btnDownload) btnDownload.style.display = "inline-block";
     } else {
-        previewTag.innerHTML = "Modo Prueba: <strong>30 segundos disponibles</strong>";
-        previewTag.style.color = "#ef4444"; 
+        if(previewTag) {
+            previewTag.innerHTML = "Modo Prueba: <strong>30 segundos disponibles</strong>";
+            previewTag.style.color = "#ef4444"; 
+        }
         if(btnFull) btnFull.style.display = "inline-block";
         if(btnDownload) btnDownload.style.display = "none";
     }
@@ -84,7 +89,9 @@ function openDetail(titulo, autor, genero, tipo, desc) {
 }
 
 function closeDetail() {
-    document.getElementById('modal-detalle').style.display = "none";
+    const modal = document.getElementById('modal-detalle');
+    if (modal) modal.style.display = "none";
+    
     const audio = document.getElementById('main-audio');
     if(audio) {
         audio.pause();
@@ -103,33 +110,41 @@ window.onclick = function(event) {
  * 4. LÓGICA DE FORMULARIOS DINÁMICOS
  */
 function toggleFormFields() {
-    const tipo = document.getElementById('tipo-contenido').value;
+    const tipoContenido = document.getElementById('tipo-contenido');
+    if (!tipoContenido) return;
+    
+    const tipo = tipoContenido.value;
     const cajaUnico = document.getElementById('caja-archivo-unico');
     const labelUnico = document.getElementById('label-archivo-unico');
     const cajaDisco = document.getElementById('caja-disco');
+    const inputArchivo = document.getElementById('input-archivo');
     
     // Escondemos todo por defecto para limpiar la pantalla
-    cajaUnico.style.display = 'none';
-    cajaDisco.style.display = 'none';
+    if (cajaUnico) cajaUnico.style.display = 'none';
+    if (cajaDisco) cajaDisco.style.display = 'none';
     
-    if (tipo === 'sencillo') {
+    if (tipo === 'sencillo' && cajaUnico) {
         cajaUnico.style.display = 'block';
-        labelUnico.innerText = 'Archivo de Audio (MP3 / WAV)';
-        document.getElementById('input-archivo').accept = "audio/*";
+        if (labelUnico) labelUnico.innerText = 'Archivo de Audio (MP3 / WAV)';
+        if (inputArchivo) inputArchivo.accept = "audio/*";
     } 
-    else if (tipo === 'libro' || tipo === 'partitura') {
+    else if ((tipo === 'libro' || tipo === 'partitura') && cajaUnico) {
         cajaUnico.style.display = 'block';
-        labelUnico.innerText = 'Archivo del Documento (PDF)';
-        document.getElementById('input-archivo').accept = ".pdf";
+        if (labelUnico) labelUnico.innerText = 'Archivo del Documento (PDF)';
+        if (inputArchivo) inputArchivo.accept = ".pdf";
     } 
-    else if (tipo === 'disco') {
+    else if (tipo === 'disco' && cajaDisco) {
         cajaDisco.style.display = 'block';
     }
 }
 
 function generateTrackInputs() {
-    const numCanciones = document.getElementById('num-tracks').value;
+    const numInput = document.getElementById('num-tracks');
+    if (!numInput) return;
+    
+    const numCanciones = numInput.value;
     const contenedor = document.getElementById('lista-canciones');
+    if (!contenedor) return;
     
     // Limpiamos lo que haya antes para no encimar
     contenedor.innerHTML = '';
@@ -169,7 +184,8 @@ if (formCarga) {
         const formData = new FormData();
         
         const tituloPrincipal = document.getElementById('input-titulo').value;
-        const portada = document.getElementById('input-portada').files[0];
+        const inputPortada = document.getElementById('input-portada');
+        const portada = inputPortada && inputPortada.files.length > 0 ? inputPortada.files[0] : null;
 
         // ---------------------------------------------------------
         // RUTA A: LIBROS Y PARTITURAS
@@ -227,6 +243,9 @@ if (formCarga) {
         // ---------------------------------------------------------
         if (tipoContenido === 'disco') {
             formData.append('titulo_album', tituloPrincipal);
+            formData.append('anio_grabacion', 2026); // Enviamos un año por defecto
+            formData.append('genero', 'Pirekua');    // Enviamos un género por defecto
+
             if (portada) formData.append('imagen_portada', portada);
             
             const titulos = document.querySelectorAll('.track-titulo');
@@ -236,7 +255,9 @@ if (formCarga) {
             if (titulos.length === 0) return alert("¡Genera al menos las cajas para las canciones!");
 
             for (let i = 0; i < titulos.length; i++) {
-                if (!audios[i].files[0]) return alert(`¡Falta el audio en el Track ${i + 1}!`);
+                if (!audios[i] || !audios[i].files[0]) {
+                    return alert(`¡Falta subir el archivo MP3 en el Track ${i + 1}!`);
+                }
                 
                 formData.append('titulos_canciones', titulos[i].value);
                 formData.append('duraciones', duraciones[i].value);
@@ -266,7 +287,8 @@ function cargarMusicaDesdeBD() {
         .then(respuesta => respuesta.json())
         .then(canciones => {
             const contenedor = document.getElementById('main-grid');
-            
+            if (!contenedor) return;
+
             canciones.forEach(cancion => {
                 const tarjeta = document.createElement('div');
                 tarjeta.className = 'card item-biblioteca';
@@ -298,6 +320,7 @@ function cargarLibrosDesdeBD() {
         .then(respuesta => respuesta.json())
         .then(libros => {
             const contenedor = document.getElementById('main-grid');
+            if (!contenedor) return;
             
             libros.forEach(libro => {
                 const tarjeta = document.createElement('div');
@@ -334,8 +357,14 @@ function manejarRespuestaGoogle(respuesta) {
     const datosUsuario = JSON.parse(jsonPayload);
     const correo = datosUsuario.email;
     const nombre = datosUsuario.given_name;
+    const foto = datosUsuario.picture; // <-- ¡Extraemos la foto de Google!
 
     console.log("Usuario identificado: ", correo);
+
+    // 🔴 MAGIA VISUAL: Ocultamos el botón y mostramos tu foto
+    document.getElementById('boton-iniciar-sesion').style.display = 'none';
+    document.getElementById('perfil-usuario').style.display = 'flex';
+    document.getElementById('foto-perfil').src = foto;
 
     // 🔴 1. LISTAS VIP (Pon los correos reales aquí)
     const listaAdmins = ['bryan.eduardo.gonzalez.b@gmail.com', 'emmanuel@umich.mx', 'profesor@umich.mx'];
@@ -375,8 +404,10 @@ function abrirLibro(url_pdf) {
 function reproducircancion(titulo, genero, url_audio) {
     openDetail(titulo, 'Acervo Purépecha', genero, 'musica', 'Archivo digitalizado para preservación cultural.');
     const reproductor = document.getElementById('main-audio');
-    reproductor.src = url_audio;
-    reproductor.play(); 
+    if (reproductor) {
+        reproductor.src = url_audio;
+        reproductor.play(); 
+    }
 }
 
 // ==========================================
@@ -402,6 +433,144 @@ if (reproductorSeguro) {
     });
 }
 
+// ==========================================
+// 10. CARGAR ÁLBUMES DESDE EL SERVIDOR
+// ==========================================
+async function cargarAlbumes() {
+    try {
+        const respuesta = await fetch('http://localhost:3000/api/albumes');
+        const discos = await respuesta.json();
+        
+        // CORRECCIÓN: Ahora apuntamos al grid principal donde está todo lo demás
+        const contenedor = document.getElementById('main-grid'); 
+        if (!contenedor) return;
+
+        discos.forEach(disco => {
+            // CORRECCIÓN: Le agregamos las clases "item-biblioteca" y "data-category" para los filtros
+            const tarjetaHTML = `
+                <div class="card item-biblioteca" data-category="musica" onclick='abrirModalAlbum(${JSON.stringify(disco)})'>
+                    <div class="card-img" style="background-image: url('${disco.portada_url}'); background-size: cover; background-position: center; cursor: pointer;">
+                        <span class="badge" style="background-color: var(--primary);">Álbum Completo</span>
+                    </div>
+                    <div class="card-info" style="margin-top: 15px;">
+                        <h3 style="margin: 0 0 5px 0;">${disco.titulo}</h3>
+                        <p style="color: var(--text-gray); font-size: 0.85rem; margin: 0;">
+                            Año: ${disco.anio_grabacion} • ${disco.tracks.length} canciones
+                        </p>
+                    </div>
+                </div>
+            `;
+            
+            contenedor.innerHTML += tarjetaHTML;
+        });
+
+    } catch (error) {
+        console.error("Error al cargar los discos:", error);
+    }
+}
+
+// ==========================================
+// 11. REPRODUCTOR DE ÁLBUMES (MODAL)
+// ==========================================
+function abrirModalAlbum(disco) {
+    const modal = document.getElementById('modal-detalle');
+    if (!modal) return;
+
+    const isRegistered = document.body.classList.contains('role-admin') || 
+                         document.body.classList.contains('role-editor') ||
+                         document.body.classList.contains('role-umich');
+
+    document.getElementById('modal-titulo').innerText = disco.titulo;
+    document.getElementById('modal-subtitulo').innerText = `Álbum • ${disco.anio_grabacion}`;
+    
+    let tracklistHTML = '<div class="album-tracklist" style="margin-top: 15px;">';
+    
+    if (disco.tracks && disco.tracks.length > 0) {
+        disco.tracks.forEach((track, index) => {
+            tracklistHTML += `
+                <div class="track-item-play" 
+                     style="padding: 12px; background: #09090b; border: 1px solid #27272a; border-radius: 6px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; cursor: pointer; transition: all 0.2s;"
+                     onmouseover="this.style.borderColor='#10b981'" 
+                     onmouseout="this.style.borderColor='#27272a'"
+                     onclick="reproducirTrack('${track.archivo_url}')">
+                    <span style="color: var(--text-white); font-size: 0.9rem;">
+                        <b style="color: var(--text-gray); margin-right: 10px;">${index + 1}.</b> ${track.titulo}
+                    </span>
+                    <span style="color: var(--primary); font-size: 0.8rem; font-weight: bold;">▶ Play</span>
+                </div>
+            `;
+        });
+    } else {
+        tracklistHTML += '<p style="color: var(--text-gray);">Este álbum aún no tiene canciones.</p>';
+    }
+    tracklistHTML += '</div>';
+
+    const descElement = document.getElementById('modal-descripcion');
+    if (descElement) descElement.innerHTML = tracklistHTML;
+
+    const previewTag = document.getElementById('preview-tag');
+    if (isRegistered) {
+        if (previewTag) {
+            previewTag.innerHTML = "Acceso Completo habilitado";
+            previewTag.style.color = "#10b981"; 
+        }
+    } else {
+        if (previewTag) {
+            previewTag.innerHTML = "Modo Prueba: <strong>30 segundos por track</strong>";
+            previewTag.style.color = "#ef4444"; 
+        }
+    }
+
+    const btnFull = document.getElementById('btn-full-play');
+    const btnDownload = document.getElementById('btn-download');
+    if(btnFull) btnFull.style.display = "none";
+    if(btnDownload) btnDownload.style.display = "none"; 
+
+    modal.style.display = "block";
+}
+
+function reproducirTrack(url_audio) {
+    const reproductor = document.getElementById('main-audio');
+    if (reproductor) {
+        reproductor.src = url_audio;
+        reproductor.play();
+    }
+}
+
+// ==========================================
+// 12. MENÚ DE PERFIL Y CERRAR SESIÓN
+// ==========================================
+function toggleMenuCerrarSesion() {
+    const menu = document.getElementById('menu-cerrar-sesion');
+    // Alterna entre mostrar u ocultar el botón de cerrar sesión
+    menu.style.display = (menu.style.display === 'none' || menu.style.display === '') ? 'block' : 'none';
+}
+
+function cerrarSesion() {
+    // 1. Regresamos la interfaz a su estado original (sin cuenta)
+    document.getElementById('perfil-usuario').style.display = 'none';
+    document.getElementById('menu-cerrar-sesion').style.display = 'none';
+    document.getElementById('boton-iniciar-sesion').style.display = 'block';
+
+    // 2. Quitamos la foto por si las moscas
+    document.getElementById('foto-perfil').src = "";
+
+    // 3. Le quitamos los superpoderes al Body (se borra el role-admin o el que tuviera)
+    document.body.className = '';
+
+    // 4. Detenemos cualquier canción que esté sonando para que no se brinque la trampa de 30s
+    const audio = document.getElementById('main-audio');
+    if (audio) {
+        audio.pause();
+        audio.currentTime = 0;
+    }
+
+    // 5. Lo mandamos a la sección principal como simple mortal
+    showSection('contenido');
+    alert("Has cerrado sesión exitosamente. Nos vemos luego.");
+}
+
 // Arranca al cargar
 cargarMusicaDesdeBD();
 cargarLibrosDesdeBD();
+cargarAlbumes();

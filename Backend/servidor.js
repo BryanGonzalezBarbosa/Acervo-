@@ -11,7 +11,7 @@ app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
 // Configuración de Multer
 const storage = multer.diskStorage({
-    destination: (req, file, cb) => {
+    destination: (req, file, cb) => {   
         cb(null, 'uploads/');
     },
     filename: (req, file, cb) => {
@@ -37,14 +37,21 @@ conexion.connect((error) => {
 // RUTA 1: MOSTRAR CANCIONES (GET)
 // ==========================================
 app.get('/api/canciones', (req, res) => {
+    // Le agregamos el WHERE para que SOLO traiga los que son sencillos
     const query = `
         SELECT c.id_cancion, c.titulo, c.duracion, c.genero, c.archivo_url, a.portada_url 
         FROM canciones c
         JOIN albumes a ON c.id_album = a.id_album
+        WHERE a.titulo LIKE '%(Sencillo)%'
     `;
+    
     conexion.query(query, (error, resultados) => {
-        if (error) res.status(500).send('Error al obtener la biblioteca');
-        else res.json(resultados); 
+        if (error) {
+            console.error(error);
+            res.status(500).send('Error al obtener la biblioteca');
+        } else {
+            res.json(resultados); 
+        }
     });
 });
 
@@ -180,6 +187,46 @@ app.post('/api/subir-album', upload.fields([
                     res.json({ mensaje: `¡Álbum guardado con ${archivosDeAudio.length} canciones exitosamente!` });
                 }
             });
+        });
+    });
+});
+
+// ==========================================
+// RUTA 5: MOSTRAR DISCOS COMPLETOS (GET)
+// ==========================================
+app.get('/api/albumes', (req, res) => {
+    // 1. Buscamos los álbumes reales (ignoramos los que dicen "(Sencillo)")
+    const queryAlbumes = "SELECT * FROM albumes WHERE titulo NOT LIKE '%(Sencillo)%'";
+    
+    conexion.query(queryAlbumes, (err, albumes) => {
+        if (err) {
+            console.error("Error jalando álbumes:", err);
+            return res.status(500).json({ mensaje: 'Error al obtener los discos' });
+        }
+        
+        // 2. Buscamos TODAS las canciones
+        const queryCanciones = 'SELECT id_cancion, titulo, duracion, archivo_url, id_album FROM canciones WHERE id_album IS NOT NULL';
+        
+        conexion.query(queryCanciones, (error, canciones) => {
+            if (error) {
+                console.error("Error jalando canciones de álbumes:", error);
+                return res.status(500).json({ mensaje: 'Error al obtener los tracks' });
+            }
+            
+            // 3. Magia de JavaScript: Empacamos cada canción dentro de su respectivo disco
+            const discosArmados = albumes.map(disco => {
+                return {
+                    id_album: disco.id_album,
+                    titulo: disco.titulo,
+                    anio_grabacion: disco.anio_grabacion,
+                    portada_url: disco.portada_url,
+                    // Filtramos solo las canciones que le pertenecen a este disco en específico
+                    tracks: canciones.filter(cancion => cancion.id_album === disco.id_album)
+                };
+            });
+            
+            // 4. Se lo mandamos al Frontend ya empaquetadito y listo para usar
+            res.json(discosArmados);
         });
     });
 });
