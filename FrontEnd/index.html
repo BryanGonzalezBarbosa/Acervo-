@@ -13,37 +13,39 @@
 <body class="role-admin"> 
     
     <nav class="navbar">
-        <div class="logo">ACERVO<span>.</span></div>
-        <ul class="nav-links">
-            <li><a href="#" onclick="showSection('inicio')">Inicio</a></li>
-            <li><a href="#" onclick="showSection('contenido')">Contenido</a></li>
-            <li class="admin-only"><a href="#" onclick="showSection('edicion')">Edición</a></li>
-            
-            <!-- ========================================== -->
-            <!-- CONTENEDOR DE AUTENTICACIÓN (LOGIN / PERFIL) -->
-            <!-- ========================================== -->
-            <li id="contenedor-auth" style="display: flex; align-items: center; position: relative;">
-                
-                <!-- 1. El botón de Iniciar Sesión (Se oculta al entrar) -->
-                <div id="boton-iniciar-sesion">
-                    <a href="#" onclick="showSection('login')" class="btn-login">Iniciar Sesión</a>
-                </div>
+    <div class="logo">ACERVO<span>.</span></div>
+    <ul class="nav-links">
+        <li><a href="#" onclick="showSection('inicio')">Inicio</a></li>
+        <li><a href="#" onclick="showSection('contenido')">Contenido</a></li>
+        
+        <!-- SOLO dejamos este, el otro lo borramos -->
+        <li id="nav-edicion" style="display: none;"><a href="#" onclick="showSection('edicion')">Edición</a></li>
 
-                <!-- 2. Tu foto de perfil y menú (Ocultos por defecto) -->
-                <div id="perfil-usuario" style="display: none; align-items: center; gap: 10px;">
-                    <img id="foto-perfil" src="" alt="Perfil" style="width: 40px; height: 40px; border-radius: 50%; cursor: pointer; border: 2px solid var(--primary); transition: transform 0.2s;" onmouseover="this.style.transform='scale(1.1)'" onmouseout="this.style.transform='scale(1)'" onclick="toggleMenuCerrarSesion()">
-                    
-                    <!-- El cuadro que sale al darle clic a la foto -->
-                    <div id="menu-cerrar-sesion" style="display: none; position: absolute; top: 55px; right: -20px; background: var(--bg-card); padding: 12px; border: 1px solid #3f3f46; border-radius: 8px; box-shadow: 0 10px 25px rgba(0,0,0,0.8); z-index: 2000;">
-                        <button onclick="cerrarSesion()" style="background: #ef4444; color: white; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-weight: bold; width: max-content; transition: background 0.3s;" onmouseover="this.style.background='#dc2626'" onmouseout="this.style.background='#ef4444'">
-                            Cerrar Sesión
-                        </button>
-                    </div>
-                </div>
+        <!-- ========================================== -->
+        <!-- CONTENEDOR DE AUTENTICACIÓN (LOGIN / PERFIL) -->
+        <!-- ========================================== -->
+        <li id="contenedor-auth" style="display: flex; align-items: center; position: relative;">
+            
+            <!-- 1. El botón de Iniciar Sesión (Se oculta al entrar) -->
+            <div id="boton-iniciar-sesion">
+                <a href="#" onclick="showSection('login')" class="btn-login">Iniciar Sesión</a>
+            </div>
+
+            <!-- 2. Tu foto de perfil y menú (Ocultos por defecto) -->
+            <div id="perfil-usuario" style="display: none; align-items: center; gap: 10px;">
+                <img id="foto-perfil" src="" alt="Perfil" style="width: 40px; height: 40px; border-radius: 50%; cursor: pointer; border: 2px solid var(--primary); transition: transform 0.2s;" onmouseover="this.style.transform='scale(1.1)'" onmouseout="this.style.transform='scale(1)'" onclick="toggleMenuCerrarSesion()">
                 
-            </li>
-        </ul>
-    </nav>
+                <!-- El cuadro que sale al darle clic a la foto -->
+                <div id="menu-cerrar-sesion" style="display: none; position: absolute; top: 55px; right: -20px; background: var(--bg-card); padding: 12px; border: 1px solid #3f3f46; border-radius: 8px; box-shadow: 0 10px 25px rgba(0,0,0,0.8); z-index: 2000;">
+                    <button onclick="cerrarSesion()" style="background: #ef4444; color: white; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-weight: bold; width: max-content; transition: background 0.3s;" onmouseover="this.style.background='#dc2626'" onmouseout="this.style.background='#ef4444'">
+                        Cerrar Sesión
+                    </button>
+                </div>
+            </div>
+            
+        </li>
+    </ul>
+</nav>
 
     <main class="container">
         <!-- SECCIÓN: INICIO -->
@@ -240,6 +242,7 @@
 
     </main>
 
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
     <script src="script.js"></script>
 </body>
 </html>

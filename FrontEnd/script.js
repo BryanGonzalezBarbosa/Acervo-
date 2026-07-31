@@ -53,21 +53,29 @@ if(authorSelect) authorSelect.addEventListener('change', applyFilters);
 /**
  * 3. LÓGICA DEL MODAL (VENTANA DE DETALLE)
  */
-function openDetail(titulo, autor, genero, tipo, desc) {
+function openDetail(titulo, autor, genero, tipo, desc, url_archivo) {
     const modal = document.getElementById('modal-detalle');
     
-    // Ahora tanto el admin como la comunidad umich tienen permisos de visualización extendidos
+    // Verificamos permisos
     const isRegistered = document.body.classList.contains('role-admin') || 
                          document.body.classList.contains('role-editor') ||
                          document.body.classList.contains('role-umich');
 
+    // Llenamos los textos
     document.getElementById('modal-titulo').innerText = titulo;
     document.getElementById('modal-subtitulo').innerText = `${autor} • ${genero}`;
     document.getElementById('modal-descripcion').innerText = desc;
     
     const previewTag = document.getElementById('preview-tag');
     const btnFull = document.getElementById('btn-full-play');
-    const btnDownload = document.getElementById('btn-download');
+    let btnDownload = document.getElementById('btn-download');
+
+    // Clonamos el botón de descarga para limpiar funciones anteriores (como la del ZIP)
+    if (btnDownload) {
+        const nuevoBoton = btnDownload.cloneNode(true);
+        btnDownload.parentNode.replaceChild(nuevoBoton, btnDownload);
+        btnDownload = nuevoBoton; // Actualizamos nuestra variable al nuevo botón limpio
+    }
 
     if (isRegistered) {
         if(previewTag) {
@@ -75,7 +83,13 @@ function openDetail(titulo, autor, genero, tipo, desc) {
             previewTag.style.color = "#10b981"; 
         }
         if(btnFull) btnFull.style.display = "none";
-        if(btnDownload) btnDownload.style.display = "inline-block";
+        
+        // Configuramos la descarga individual para el sencillo
+        if(btnDownload) {
+            btnDownload.style.display = "inline-block";
+            btnDownload.innerHTML = "Descargar MP3";
+            btnDownload.onclick = () => descargarSencillo(url_archivo, titulo);
+        }
     } else {
         if(previewTag) {
             previewTag.innerHTML = "Modo Prueba: <strong>30 segundos disponibles</strong>";
@@ -86,6 +100,18 @@ function openDetail(titulo, autor, genero, tipo, desc) {
     }
 
     modal.style.display = "block";
+}
+
+// Asegurarnos de que el reproductor le pase la URL del audio a openDetail
+function reproducircancion(titulo, genero, url_audio) {
+    // Aquí le pasamos url_audio al final para que el botón de descarga sepa qué bajar
+    openDetail(titulo, 'Acervo Purépecha', genero, 'musica', 'Archivo digitalizado para preservación cultural.', url_audio);
+    
+    const reproductor = document.getElementById('main-audio');
+    if (reproductor) {
+        reproductor.src = url_audio;
+        reproductor.play(); 
+    }
 }
 
 function closeDetail() {
@@ -375,13 +401,15 @@ function manejarRespuestaGoogle(respuesta) {
         // NIVEL 1: Dioses del Olimpo (Admins)
         alert("¡Bienvenido Admin " + nombre + "! Tienes control total y gestión de roles.");
         document.body.className = 'role-admin'; 
-        showSection('edicion'); 
+        showSection('edicion');
+        document.getElementById('nav-edicion').style.display = 'block'; 
         
     } else if (listaEditores.includes(correo)) {
         // NIVEL 2: Editores (Suben contenido)
         alert("¡Hola " + nombre + "! Tienes permisos de Editor en el Acervo.");
         document.body.className = 'role-editor'; 
         showSection('edicion'); 
+        document.getElementById('nav-edicion').style.display = 'block';
         
     } else if (correo.endsWith('@umich.mx')) {
         // NIVEL 3: Comunidad Nicolaita
@@ -476,6 +504,7 @@ function abrirModalAlbum(disco) {
     const modal = document.getElementById('modal-detalle');
     if (!modal) return;
 
+    // Evaluamos quién está intentando ver el disco
     const isRegistered = document.body.classList.contains('role-admin') || 
                          document.body.classList.contains('role-editor') ||
                          document.body.classList.contains('role-umich');
@@ -509,32 +538,46 @@ function abrirModalAlbum(disco) {
     if (descElement) descElement.innerHTML = tracklistHTML;
 
     const previewTag = document.getElementById('preview-tag');
+    const btnFull = document.getElementById('btn-full-play');
+    let btnDownload = document.getElementById('btn-download');
+
+    // Clonamos el botón para quitarle funciones viejas (Candado 1)
+    if (btnDownload) {
+        const nuevoBoton = btnDownload.cloneNode(true);
+        btnDownload.parentNode.replaceChild(nuevoBoton, btnDownload);
+        btnDownload = nuevoBoton; // Actualizamos la referencia
+    }
+
     if (isRegistered) {
+        // SI TIENE SESIÓN VÁLIDA
         if (previewTag) {
             previewTag.innerHTML = "Acceso Completo habilitado";
             previewTag.style.color = "#10b981"; 
         }
+        if (btnFull) btnFull.style.display = "none";
+        
+        // Encendemos la descarga del ZIP
+        if (btnDownload) {
+            btnDownload.style.display = "inline-block";
+            btnDownload.innerHTML = "Descargar Álbum (ZIP)";
+            btnDownload.onclick = () => descargarAlbumZIP(disco);
+        }
     } else {
+        // SI ES UN INVITADO SIN SESIÓN (Candado 2)
         if (previewTag) {
             previewTag.innerHTML = "Modo Prueba: <strong>30 segundos por track</strong>";
             previewTag.style.color = "#ef4444"; 
         }
+        if (btnFull) btnFull.style.display = "inline-block";
+        
+        // Lo desaparecemos y lo desactivamos por si acaso
+        if (btnDownload) {
+            btnDownload.style.display = "none";
+            btnDownload.onclick = null; 
+        }
     }
-
-    const btnFull = document.getElementById('btn-full-play');
-    const btnDownload = document.getElementById('btn-download');
-    if(btnFull) btnFull.style.display = "none";
-    if(btnDownload) btnDownload.style.display = "none"; 
 
     modal.style.display = "block";
-}
-
-function reproducirTrack(url_audio) {
-    const reproductor = document.getElementById('main-audio');
-    if (reproductor) {
-        reproductor.src = url_audio;
-        reproductor.play();
-    }
 }
 
 // ==========================================
@@ -551,6 +594,7 @@ function cerrarSesion() {
     document.getElementById('perfil-usuario').style.display = 'none';
     document.getElementById('menu-cerrar-sesion').style.display = 'none';
     document.getElementById('boton-iniciar-sesion').style.display = 'block';
+    document.getElementById('nav-edicion').style.display = 'none';
 
     // 2. Quitamos la foto por si las moscas
     document.getElementById('foto-perfil').src = "";
@@ -568,6 +612,77 @@ function cerrarSesion() {
     // 5. Lo mandamos a la sección principal como simple mortal
     showSection('contenido');
     alert("Has cerrado sesión exitosamente. Nos vemos luego.");
+}
+
+// ==========================================
+// 13. LÓGICA DE DESCARGAS (SENCILLOS Y ZIP)
+// ==========================================
+
+// Descarga una sola canción obligando al navegador a guardarla
+async function descargarSencillo(url, titulo) {
+    try {
+        const boton = document.getElementById('btn-download');
+        const textoOriginal = boton.innerHTML;
+        boton.innerHTML = "Descargando..."; // Le avisamos al usuario
+        
+        const respuesta = await fetch(url);
+        const blob = await respuesta.blob();
+        
+        const urlBlob = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = urlBlob;
+        a.download = `${titulo}.mp3`;
+        document.body.appendChild(a);
+        a.click();
+        
+        window.URL.revokeObjectURL(urlBlob);
+        document.body.removeChild(a);
+        boton.innerHTML = textoOriginal;
+        
+    } catch (error) {
+        console.error("Error al descargar:", error);
+        alert("Hubo un error al descargar la canción.");
+    }
+}
+
+// Descarga todas las canciones de un disco y las mete en un ZIP
+async function descargarAlbumZIP(disco) {
+    try {
+        const boton = document.getElementById('btn-download');
+        const textoOriginal = boton.innerHTML;
+        boton.innerHTML = "Comprimiendo ZIP... ⏳"; // Le avisamos que esto toma tiempo
+        boton.disabled = true;
+
+        const zip = new JSZip();
+        const carpeta = zip.folder(disco.titulo); // Creamos la carpeta con el nombre del disco
+
+        // Descargamos cada canción del disco y la metemos al ZIP
+        for (let i = 0; i < disco.tracks.length; i++) {
+            const track = disco.tracks[i];
+            const respuesta = await fetch(track.archivo_url);
+            const blob = await respuesta.blob();
+            // Nombramos el archivo: "1. Titulo.mp3"
+            carpeta.file(`${i + 1}. ${track.titulo}.mp3`, blob);
+        }
+
+        // Generamos el archivo final
+        const contenidoZIP = await zip.generateAsync({ type: "blob" });
+        
+        // Disparamos la descarga
+        const a = document.createElement('a');
+        a.href = window.URL.createObjectURL(contenidoZIP);
+        a.download = `${disco.titulo}.zip`;
+        a.click();
+
+        boton.innerHTML = textoOriginal;
+        boton.disabled = false;
+
+    } catch (error) {
+        console.error("Error al crear el ZIP:", error);
+        alert("Hubo un error al empaquetar el álbum.");
+        document.getElementById('btn-download').innerHTML = "Descargar Álbum";
+        document.getElementById('btn-download').disabled = false;
+    }
 }
 
 // Arranca al cargar
