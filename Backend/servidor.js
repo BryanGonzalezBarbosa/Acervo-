@@ -39,7 +39,7 @@ conexion.connect((error) => {
 app.get('/api/canciones', (req, res) => {
     // Le agregamos el WHERE para que SOLO traiga los que son sencillos
     const query = `
-        SELECT c.id_cancion, c.titulo, c.duracion, c.genero, c.archivo_url, a.portada_url 
+        SELECT c.id_cancion, c.titulo, c.duracion, c.genero, c.archivo_url, c.autor, c.descripcion, a.portada_url 
         FROM canciones c
         JOIN albumes a ON c.id_album = a.id_album
         WHERE a.titulo LIKE '%(Sencillo)%'
@@ -62,7 +62,8 @@ app.post('/api/subir-cancion', upload.fields([
     { name: 'archivo_audio', maxCount: 1 },
     { name: 'imagen_portada', maxCount: 1 }
 ]), (req, res) => {
-    const { titulo, genero } = req.body; 
+    // 🔴 NUEVO: Capturamos usuario_subida
+    const { titulo, genero, autor, descripcion, usuario_subida } = req.body;
 
     if (!req.files['archivo_audio']) return res.status(400).json({ mensaje: '¡Falta el audio!' });
     
@@ -79,9 +80,10 @@ app.post('/api/subir-cancion', upload.fields([
         if (err) return res.status(500).json({ mensaje: 'Error al crear el álbum' });
         
         const nuevoIdAlbum = resultadoAlbum.insertId;
-        const queryCancion = 'INSERT INTO canciones (titulo, duracion, genero, archivo_url, id_album) VALUES (?, ?, ?, ?, ?)';
+        // 🔴 NUEVO: Agregamos usuario_subida al INSERT
+        const queryCancion = 'INSERT INTO canciones (titulo, duracion, genero, archivo_url, id_album, autor, descripcion, usuario_subida) VALUES (?, ?, ?, ?, ?, ?, ?, ?)';
         
-        conexion.query(queryCancion, [titulo, '00:00', genero, urlAudio, nuevoIdAlbum], (error) => {
+        conexion.query(queryCancion, [titulo, '00:00', genero, urlAudio, nuevoIdAlbum, autor || 'Desconocido', descripcion || 'Sin descripción', usuario_subida || 'Desconocido'], (error) => {
             if (error) return res.status(500).json({ mensaje: 'Error al guardar la canción' });
             res.json({ mensaje: '¡Canción guardada joya en el Acervo!' });
         });
@@ -228,6 +230,96 @@ app.get('/api/albumes', (req, res) => {
             // 4. Se lo mandamos al Frontend ya empaquetadito y listo para usar
             res.json(discosArmados);
         });
+    });
+});
+
+// ==========================================
+// RUTA: ELIMINAR CANCIÓN (DELETE)
+// ==========================================
+app.delete('/api/canciones/:id', (req, res) => {
+    const idCancion = req.params.id;
+
+    // Primero borramos la canción de la tabla 'canciones'
+    const queryEliminar = 'DELETE FROM canciones WHERE id_cancion = ?';
+    
+    conexion.query(queryEliminar, [idCancion], (error, resultado) => {
+        if (error) {
+            console.error("Error al eliminar la canción:", error);
+            return res.status(500).json({ mensaje: 'Error al eliminar el contenido' });
+        }
+        
+        if (resultado.affectedRows === 0) {
+            return res.status(404).json({ mensaje: 'Canción no encontrada' });
+        }
+
+        res.json({ mensaje: '¡Contenido eliminado exitosamente del Acervo!' });
+    });
+});
+
+// ==========================================
+// RUTA: OBTENER ROL DE UN USUARIO
+// ==========================================
+app.get('/api/usuarios/:correo', (req, res) => {
+    const correo = req.params.correo;
+    const query = `
+        SELECT r.nombre_rol 
+        FROM usuarios u
+        JOIN roles r ON u.id_rol = r.id_rol
+        WHERE u.correo = ?
+    `;
+    
+    conexion.query(query, [correo], (err, resultados) => {
+        if (err) return res.status(500).json({ error: 'Error en BD' });
+        
+        if (resultados.length > 0) {
+            res.json({ rol: resultados[0].nombre_rol }); // Devuelve 'Administrador' o 'Editor'
+        } else {
+            res.json({ rol: 'Comun' }); // Si no está en la BD, es un usuario normal
+        }
+    });
+});
+
+// ==========================================
+// RUTA: ASIGNAR O REVOCAR PERMISOS
+// ==========================================
+app.post('/api/roles', express.json(), (req, res) => {
+    const { correo, rol } = req.body;
+    
+    // Traducimos el texto del formulario a los IDs de la base de datos
+    let id_rol = 3; // 'comun' por defecto
+    if(rol === 'admin') id_rol = 1;
+    if(rol === 'editor') id_rol = 2;
+
+    // Buscamos si el usuario ya existe en la base de datos
+    conexion.query('SELECT * FROM usuarios WHERE correo = ?', [correo], (err, usuarios) => {
+        if (err) return res.status(500).json({ mensaje: 'Error al buscar usuario' });
+        
+        if (usuarios.length > 0) {
+            // Si ya existe, actualizamos su rol
+            conexion.query('UPDATE usuarios SET id_rol = ? WHERE correo = ?', [id_rol, correo], (error) => {
+                if (error) return res.status(500).json({ mensaje: 'Error al actualizar permisos' });
+                res.json({ mensaje: 'Permisos del usuario actualizados correctamente.' });
+            });
+        } else {
+            // Si es un correo nuevo que nunca ha entrado, lo creamos y le damos el rol
+            conexion.query('INSERT INTO usuarios (nombre, correo, id_rol) VALUES (?, ?, ?)', ['Usuario Designado', correo, id_rol], (error) => {
+                if (error) return res.status(500).json({ mensaje: 'Error al crear usuario' });
+                res.json({ mensaje: 'Usuario nuevo registrado y permisos otorgados.' });
+            });
+        }
+    });
+});
+
+// ==========================================
+// RUTA: OBTENER HISTORIAL DE SUBIDAS
+// ==========================================
+app.get('/api/historial', (req, res) => {
+    // Traemos los últimos 10 archivos subidos, ordenados del más nuevo al más viejo
+    const query = 'SELECT titulo, genero, usuario_subida, fecha_subida FROM canciones ORDER BY fecha_subida DESC LIMIT 10';
+    
+    conexion.query(query, (err, resultados) => {
+        if (err) return res.status(500).json({ error: 'Error al consultar el historial' });
+        res.json(resultados);
     });
 });
 

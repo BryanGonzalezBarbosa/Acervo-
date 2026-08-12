@@ -53,7 +53,7 @@ if(authorSelect) authorSelect.addEventListener('change', applyFilters);
 /**
  * 3. LÓGICA DEL MODAL (VENTANA DE DETALLE)
  */
-function openDetail(titulo, autor, genero, tipo, desc, url_archivo) {
+function openDetail(titulo, autor, genero, tipo, desc, url_archivo, url_portada) { // <-- Agrega url_portada
     const modal = document.getElementById('modal-detalle');
     
     // Verificamos permisos
@@ -66,6 +66,11 @@ function openDetail(titulo, autor, genero, tipo, desc, url_archivo) {
     document.getElementById('modal-subtitulo').innerText = `${autor} • ${genero}`;
     document.getElementById('modal-descripcion').innerText = desc;
     
+    // 🔴 NUEVO: Llenamos la imagen
+    const modalImg = document.getElementById('modal-img');
+    if (modalImg && url_portada) {
+        modalImg.style.backgroundImage = `url('${url_portada}')`;
+    }
     const previewTag = document.getElementById('preview-tag');
     const btnFull = document.getElementById('btn-full-play');
     let btnDownload = document.getElementById('btn-download');
@@ -102,14 +107,21 @@ function openDetail(titulo, autor, genero, tipo, desc, url_archivo) {
     modal.style.display = "block";
 }
 
-// Asegurarnos de que el reproductor le pase la URL del audio a openDetail
-function reproducircancion(titulo, genero, url_audio) {
-    // Aquí le pasamos url_audio al final para que el botón de descarga sepa qué bajar
-    openDetail(titulo, 'Acervo Purépecha', genero, 'musica', 'Archivo digitalizado para preservación cultural.', url_audio);
+// Función unificada que recibe el objeto completo
+function reproducircancion(cancion) {
+    openDetail(
+        cancion.titulo, 
+        cancion.autor || 'Autor desconocido', 
+        cancion.genero, 
+        'musica', 
+        cancion.descripcion || 'Sin descripción', 
+        cancion.archivo_url, 
+        cancion.portada_url // <-- Pasamos la imagen
+    );
     
     const reproductor = document.getElementById('main-audio');
     if (reproductor) {
-        reproductor.src = url_audio;
+        reproductor.src = cancion.archivo_url;
         reproductor.play(); 
     }
 }
@@ -210,8 +222,19 @@ if (formCarga) {
         const formData = new FormData();
         
         const tituloPrincipal = document.getElementById('input-titulo').value;
+        const inputDesc = document.getElementById('input-descripcion').value; // <-- NUEVO
         const inputPortada = document.getElementById('input-portada');
         const portada = inputPortada && inputPortada.files.length > 0 ? inputPortada.files[0] : null;
+
+        // 🔴 MAGIA: Decidimos de dónde tomar el valor
+        const selectAutor = document.getElementById('input-autor').value;
+        const autorFinal = selectAutor === 'nuevo' ? document.getElementById('input-autor-nuevo').value : selectAutor;
+
+        const selectGenero = document.getElementById('input-genero').value;
+        const generoFinal = selectGenero === 'nuevo' ? document.getElementById('input-genero-nuevo').value : selectGenero;
+        // 🔴 NUEVO: Sacamos quién está logueado en este momento
+        const sesionActual = JSON.parse(localStorage.getItem('acervo_sesion'));
+        const correoUsuario = sesionActual ? sesionActual.correo : 'Usuario Desconocido';
 
         // ---------------------------------------------------------
         // RUTA A: LIBROS Y PARTITURAS
@@ -247,8 +270,11 @@ if (formCarga) {
             if (!audioSencillo) return alert("¡Falta subir el archivo de audio del sencillo!");
 
             formData.append('titulo', tituloPrincipal);
-            formData.append('genero', 'Pirekua'); 
+            formData.append('genero', generoFinal);  // <-- AQUÍ QUITAMOS EL 'Pirekua' FIJO
+            formData.append('usuario_subida', correoUsuario); // <-- LO AGREGAMOS AL ENVÍO
             formData.append('archivo_audio', audioSencillo);
+            formData.append('autor', autorFinal); // <-- NUEVO
+            formData.append('descripcion', inputDesc); // <-- NUEVO
             if (portada) formData.append('imagen_portada', portada);
 
             try {
@@ -320,20 +346,74 @@ function cargarMusicaDesdeBD() {
                 tarjeta.className = 'card item-biblioteca';
                 tarjeta.dataset.category = 'musica'; 
                 tarjeta.dataset.genre = cancion.genero;
+                tarjeta.dataset.author = cancion.autor; // <-- ¡ESTO HACE QUE FUNCIONE EL FILTRO DE AUTOR!
 
                 tarjeta.innerHTML = `
                     <div class="card-img" 
                          style="background-image: url('${cancion.portada_url}'); background-size: cover; background-position: center; cursor: pointer;"
-                         onclick="reproducircancion('${cancion.titulo}', '${cancion.genero}', '${cancion.archivo_url}')">
+                         onclick='reproducircancion(${JSON.stringify(cancion)})'>
                         <span class="badge">Canción</span>
                     </div>
                     <div class="card-info">
                         <h3>${cancion.titulo}</h3>
-                        <p>${cancion.genero}</p>
+                        <p>${cancion.autor || cancion.genero}</p>
+                        
+                        <!-- NUEVO: Botón de eliminar (Oculto para usuarios normales) -->
+                        <div class="admin-only" style="margin-top: 10px;">
+                            <button onclick="eliminarCancion(${cancion.id_cancion}, event)" style="background: #ef4444; color: white; border: none; padding: 6px 12px; border-radius: 6px; cursor: pointer; width: 100%; font-weight: bold; transition: 0.3s;">
+                                🗑 Eliminar
+                            </button>
+                        </div>
                     </div>
                 `;
                 contenedor.appendChild(tarjeta);
             });
+
+            // --- GENERACIÓN AUTOMÁTICA DE FILTROS ---
+            // 1. Sacamos listas únicas (sin repetidos) de lo que llegó de la BD
+            const autoresUnicos = [...new Set(canciones.map(c => c.autor))].filter(a => a);
+            const generosUnicos = [...new Set(canciones.map(c => c.genero))].filter(g => g);
+
+            const selectFiltroAutor = document.getElementById('filter-author');
+            const selectFiltroGenero = document.getElementById('filter-genre');
+
+            // 2. Inyectamos los Autores reales
+            if (selectFiltroAutor) {
+                selectFiltroAutor.innerHTML = '<option value="all">Todos los Autores</option>'; // Reiniciamos
+                autoresUnicos.forEach(autor => {
+                    selectFiltroAutor.innerHTML += `<option value="${autor}">${autor}</option>`;
+                });
+            }
+
+            // 3. Inyectamos los Géneros reales
+            if (selectFiltroGenero) {
+                selectFiltroGenero.innerHTML = '<option value="all">Todos los Géneros</option>'; // Reiniciamos
+                generosUnicos.forEach(genero => {
+                    selectFiltroGenero.innerHTML += `<option value="${genero}">${genero}</option>`;
+                });
+            }
+
+            // 4. Inyectamos los Autores reales en el formulario de Edición
+            const selectInputAutor = document.getElementById('input-autor');
+            if (selectInputAutor) {
+                selectInputAutor.innerHTML = '<option value="">Selecciona un autor...</option>'; 
+                autoresUnicos.forEach(autor => {
+                    selectInputAutor.innerHTML += `<option value="${autor}">${autor}</option>`;
+                });
+                // Siempre dejamos la opción de nuevo al final
+                selectInputAutor.innerHTML += `<option value="nuevo" style="color: var(--primary); font-weight: bold;">➕ Agregar nuevo autor...</option>`;
+            }
+
+            // 5. Inyectamos los Géneros reales en el formulario de Edición
+            const selectInputGenero = document.getElementById('input-genero');
+            if (selectInputGenero) {
+                selectInputGenero.innerHTML = '<option value="">Selecciona un género...</option>'; 
+                generosUnicos.forEach(genero => {
+                    selectInputGenero.innerHTML += `<option value="${genero}">${genero}</option>`;
+                });
+                // Siempre dejamos la opción de nuevo al final
+                selectInputGenero.innerHTML += `<option value="nuevo" style="color: var(--primary); font-weight: bold;">➕ Agregar nuevo género...</option>`;
+            }
         })
         .catch(error => console.error("Error al cargar música:", error));
 }
@@ -371,9 +451,9 @@ function cargarLibrosDesdeBD() {
 }
 
 // ==========================================
-// 8. FUNCIONES AUXILIARES Y DE GOOGLE
+// 8. FUNCIONES DE GOOGLE Y PERSISTENCIA DE SESIÓN
 // ==========================================
-function manejarRespuestaGoogle(respuesta) {
+async function manejarRespuestaGoogle(respuesta) {
     const base64Url = respuesta.credential.split('.')[1];
     const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
     const jsonPayload = decodeURIComponent(atob(base64).split('').map(function(c) {
@@ -381,61 +461,62 @@ function manejarRespuestaGoogle(respuesta) {
     }).join(''));
 
     const datosUsuario = JSON.parse(jsonPayload);
-    const correo = datosUsuario.email;
-    const nombre = datosUsuario.given_name;
-    const foto = datosUsuario.picture; // <-- ¡Extraemos la foto de Google!
 
-    console.log("Usuario identificado: ", correo);
+    try {
+        // 🔴 MAGIA: Le preguntamos al servidor qué rol tiene este correo
+        const resBD = await fetch(`http://localhost:3000/api/usuarios/${datosUsuario.email}`);
+        const dataBD = await resBD.json();
+        
+        const rolAsignado = dataBD.rol; // Vendrá 'Administrador', 'Editor', o 'Comun'
 
-    // 🔴 MAGIA VISUAL: Ocultamos el botón y mostramos tu foto
+        // Guardamos todo en la memoria
+        localStorage.setItem('acervo_sesion', JSON.stringify({
+            correo: datosUsuario.email,
+            nombre: datosUsuario.given_name,
+            foto: datosUsuario.picture,
+            rol: rolAsignado // <-- Ahora guardamos el rol real
+        }));
+
+        aplicarSesion(datosUsuario.email, datosUsuario.given_name, datosUsuario.picture, rolAsignado, true);
+    } catch (error) {
+        console.error("Error verificando permisos:", error);
+        alert("Error de conexión con el servidor.");
+    }
+}
+
+// Función maestra (Ya no usa listas escritas a mano)
+function aplicarSesion(correo, nombre, foto, rolDB, mostrarAlertas = false) {
     document.getElementById('boton-iniciar-sesion').style.display = 'none';
     document.getElementById('perfil-usuario').style.display = 'flex';
     document.getElementById('foto-perfil').src = foto;
+    document.getElementById('nav-contenido').style.display = 'block';
 
-    // 🔴 1. LISTAS VIP (Pon los correos reales aquí)
-    const listaAdmins = ['bryan.eduardo.gonzalez.b@gmail.com', 'emmanuel@umich.mx', 'profesor@umich.mx'];
-    const listaEditores = ['editor1@umich.mx', 'editor2@gmail.com']; 
-
-    // 🔴 2. ASIGNACIÓN DE ROLES
-    if (listaAdmins.includes(correo)) {
-        // NIVEL 1: Dioses del Olimpo (Admins)
-        alert("¡Bienvenido Admin " + nombre + "! Tienes control total y gestión de roles.");
+    if (rolDB === 'Administrador') {
+        if (mostrarAlertas) alert("¡Bienvenido Admin " + nombre + "!");
         document.body.className = 'role-admin'; 
-        showSection('edicion');
         document.getElementById('nav-edicion').style.display = 'block'; 
+        document.getElementById('nav-usuarios').style.display = 'block';
         
-    } else if (listaEditores.includes(correo)) {
-        // NIVEL 2: Editores (Suben contenido)
-        alert("¡Hola " + nombre + "! Tienes permisos de Editor en el Acervo.");
+    } else if (rolDB === 'Editor') {
+        if (mostrarAlertas) alert("¡Hola " + nombre + "! Eres Editor.");
         document.body.className = 'role-editor'; 
-        showSection('edicion'); 
         document.getElementById('nav-edicion').style.display = 'block';
+        document.getElementById('nav-usuarios').style.display = 'none';
         
     } else if (correo.endsWith('@umich.mx')) {
-        // NIVEL 3: Comunidad Nicolaita
-        alert("¡Bienvenido, " + nombre + "! Acceso institucional verificado.");
+        if (mostrarAlertas) alert("¡Bienvenido, " + nombre + "! Acceso institucional verificado.");
         document.body.className = 'role-umich'; 
-        showSection('contenido'); 
+        document.getElementById('nav-edicion').style.display = 'none';
+        document.getElementById('nav-usuarios').style.display = 'none';
         
     } else {
-        // NIVEL 4: Mortales / Invitados
-        alert("Hola " + nombre + ". Has ingresado como invitado (Acceso 30 seg).");
+        if (mostrarAlertas) alert("Hola " + nombre + ". Has ingresado como invitado.");
         document.body.className = 'role-user'; 
-        showSection('contenido'); 
+        document.getElementById('nav-edicion').style.display = 'none';
+        document.getElementById('nav-usuarios').style.display = 'none';
     }
-}
 
-function abrirLibro(url_pdf) {
-    window.open(url_pdf, '_blank');
-}
-
-function reproducircancion(titulo, genero, url_audio) {
-    openDetail(titulo, 'Acervo Purépecha', genero, 'musica', 'Archivo digitalizado para preservación cultural.');
-    const reproductor = document.getElementById('main-audio');
-    if (reproductor) {
-        reproductor.src = url_audio;
-        reproductor.play(); 
-    }
+    showSection('contenido'); 
 }
 
 // ==========================================
@@ -585,33 +666,44 @@ function abrirModalAlbum(disco) {
 // ==========================================
 function toggleMenuCerrarSesion() {
     const menu = document.getElementById('menu-cerrar-sesion');
-    // Alterna entre mostrar u ocultar el botón de cerrar sesión
     menu.style.display = (menu.style.display === 'none' || menu.style.display === '') ? 'block' : 'none';
 }
 
 function cerrarSesion() {
-    // 1. Regresamos la interfaz a su estado original (sin cuenta)
+    // 1. DESTRUIMOS LA SESIÓN DE LA MEMORIA
+    localStorage.removeItem('acervo_sesion');
+
+    // 2. Ocultamos foto y mostramos botón de iniciar
     document.getElementById('perfil-usuario').style.display = 'none';
     document.getElementById('menu-cerrar-sesion').style.display = 'none';
     document.getElementById('boton-iniciar-sesion').style.display = 'block';
+    
+    // 3. CANDADO: Ocultamos completamente Contenido y Edición
     document.getElementById('nav-edicion').style.display = 'none';
-
-    // 2. Quitamos la foto por si las moscas
+    document.getElementById('nav-contenido').style.display = 'none';
     document.getElementById('foto-perfil').src = "";
-
-    // 3. Le quitamos los superpoderes al Body (se borra el role-admin o el que tuviera)
     document.body.className = '';
 
-    // 4. Detenemos cualquier canción que esté sonando para que no se brinque la trampa de 30s
+    // 4. Detenemos cualquier audio
     const audio = document.getElementById('main-audio');
     if (audio) {
         audio.pause();
         audio.currentTime = 0;
     }
 
-    // 5. Lo mandamos a la sección principal como simple mortal
-    showSection('contenido');
-    alert("Has cerrado sesión exitosamente. Nos vemos luego.");
+    // 5. LO MANDAMOS FORZOSAMENTE A INICIO
+    showSection('inicio');
+    alert("Has cerrado sesión. Para ver el contenido debes ingresar nuevamente.");
+}
+
+// Función del botón "Explorar Biblioteca"
+function intentarExplorar() {
+    if (localStorage.getItem('acervo_sesion')) {
+        showSection('contenido');
+    } else {
+        alert("Debes iniciar sesión para explorar la biblioteca.");
+        showSection('login');
+    }
 }
 
 // ==========================================
@@ -685,7 +777,172 @@ async function descargarAlbumZIP(disco) {
     }
 }
 
+// ==========================================
+// 14. RECUPERACIÓN AUTOMÁTICA AL RECARGAR (F5)
+// ==========================================
+function verificarSesionActiva() {
+    const sesionGuardada = localStorage.getItem('acervo_sesion');
+    
+    if (sesionGuardada) {
+        // Si encontramos datos en la memoria, lo logueamos silenciosamente
+        const usuario = JSON.parse(sesionGuardada);
+        aplicarSesion(usuario.correo, usuario.nombre, usuario.foto, usuario.rol, false);
+    } else {
+        // Si no hay sesión, cerramos todos los candados y forzamos a Inicio
+        document.getElementById('nav-edicion').style.display = 'none';
+        document.getElementById('nav-contenido').style.display = 'none';
+        document.getElementById('nav-usuarios').style.display = 'none';
+        showSection('inicio');
+    }
+}
+
+// ==========================================
+// 15. LÓGICA PARA AGREGAR NUEVOS AUTORES/GÉNEROS
+// ==========================================
+function verificarNuevo(campo) {
+    const select = document.getElementById(`input-${campo}`);
+    const inputNuevo = document.getElementById(`input-${campo}-nuevo`);
+    
+    // Validamos que los elementos existan en la página para no tener errores
+    if (select && inputNuevo) {
+        if (select.value === 'nuevo') {
+            inputNuevo.style.display = 'block';
+            inputNuevo.required = true;
+        } else {
+            inputNuevo.style.display = 'none';
+            inputNuevo.required = false;
+            inputNuevo.value = ''; // Limpiamos por si se arrepienten
+        }
+    }
+}
+
+// Le "amarramos" el evento a los selectores de forma profesional
+const selectAutor = document.getElementById('input-autor');
+if (selectAutor) {
+    selectAutor.addEventListener('change', () => verificarNuevo('autor'));
+}
+
+const selectGenero = document.getElementById('input-genero');
+if (selectGenero) {
+    selectGenero.addEventListener('change', () => verificarNuevo('genero'));
+}
+
+// ==========================================
+// FUNCIÓN PARA ELIMINAR CONTENIDO
+// ==========================================
+async function eliminarCancion(id, evento) {
+    // Esto evita que al darle clic al botón, también se abra el modal de reproducción
+    evento.stopPropagation(); 
+
+    // Pedimos confirmación por seguridad
+    const confirmacion = confirm("¿Estás seguro de que deseas eliminar este archivo del Acervo? Esta acción es irreversible.");
+    
+    if (!confirmacion) return;
+
+    try {
+        const respuesta = await fetch(`http://localhost:3000/api/canciones/${id}`, { 
+            method: 'DELETE' 
+        });
+        
+        const data = await respuesta.json();
+        alert(data.mensaje);
+        
+        // Recargamos la página para que la tarjeta desaparezca
+        location.reload();
+        
+    } catch (error) {
+        console.error("Error en la solicitud de eliminación:", error);
+        alert("Hubo un problema al intentar eliminar el archivo.");
+    }
+}
+
+// ==========================================
+// 16. ENVIAR FORMULARIO DE PERMISOS
+// ==========================================
+const formRoles = document.getElementById('form-roles');
+if (formRoles) {
+    formRoles.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        
+        const correo = document.getElementById('input-correo-rol').value;
+        const rol = document.getElementById('input-rol').value;
+
+        try {
+            const respuesta = await fetch('http://localhost:3000/api/roles', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ correo, rol })
+            });
+            
+            const data = await respuesta.json();
+            alert(data.mensaje);
+            formRoles.reset(); // Limpiamos el formulario
+            
+        } catch (error) {
+            console.error("Error al asignar rol:", error);
+            alert("Hubo un error al comunicarse con el servidor.");
+        }
+    });
+}
+
+// ==========================================
+// 17. CARGAR HISTORIAL DE ACTIVIDAD
+// ==========================================
+async function cargarHistorial() {
+    try {
+        const respuesta = await fetch('http://localhost:3000/api/historial');
+        const historial = await respuesta.json();
+        const tbody = document.getElementById('tabla-historial');
+        
+        if (!tbody) return;
+        tbody.innerHTML = ''; // Limpiamos tabla
+
+        if (historial.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="4" style="padding: 15px; text-align: center; color: #999;">Aún no hay archivos registrados en el acervo.</td></tr>';
+            return;
+        }
+
+        historial.forEach(item => {
+            // Formateamos la fecha al estilo local de México
+            const fechaFormateada = new Date(item.fecha_subida).toLocaleString('es-MX', {
+                year: 'numeric', month: 'short', day: 'numeric',
+                hour: '2-digit', minute: '2-digit'
+            });
+
+            tbody.innerHTML += `
+                <tr style="border-bottom: 1px solid #eee; transition: 0.2s;">
+                    <td style="padding: 12px 10px;"><strong>${item.titulo}</strong></td>
+                    <td style="padding: 12px 10px;"><span class="badge" style="background: var(--primary); color: white; padding: 4px 8px; border-radius: 4px; font-size: 0.8rem;">${item.genero}</span></td>
+                    <td style="padding: 12px 10px;">${item.usuario_subida}</td>
+                    <td style="padding: 12px 10px; color: #666; font-size: 0.9rem;">${fechaFormateada}</td>
+                </tr>
+            `;
+        });
+    } catch (error) {
+        console.error("Error al cargar el historial:", error);
+    }
+}
+
+// Función para mostrar/ocultar la tabla al presionar el botón
+function toggleHistorial() {
+    const contenedor = document.getElementById('contenedor-historial');
+    const boton = document.getElementById('btn-toggle-historial');
+
+    if (contenedor.style.display === 'none') {
+        // Mostramos la tabla
+        contenedor.style.display = 'block';
+        boton.innerHTML = 'Ocultar Historial';
+        // Pedimos los datos al servidor en este preciso momento
+        cargarHistorial();
+    } else {
+        // Ocultamos la tabla
+        contenedor.style.display = 'none';
+        boton.innerHTML = '📜 Ver Historial de Subidas';
+    }
+}
+
 // Arranca al cargar
 cargarMusicaDesdeBD();
 cargarLibrosDesdeBD();
 cargarAlbumes();
+verificarSesionActiva(); // <-- Dispara la comprobación de memoria

@@ -515,6 +515,20 @@ body.role-editor .access-denied-message {
     display: none;
 }
 
+/* Nuevo nivel: Solo para Administradores Principales */
+.super-admin-only { 
+    display: none !important; 
+}
+
+/* Solo el body con role-admin podrá ver esto, el role-editor lo ignorará */
+body.role-admin .super-admin-only {
+    display: block !important;
+}
+
+body.role-admin li.super-admin-only {
+    display: list-item !important;
+}
+
 .error-icon { 
     font-size: 4rem; 
     margin-bottom: 20px; 
