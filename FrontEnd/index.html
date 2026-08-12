@@ -21,7 +21,7 @@
         <li id="nav-contenido" style="display: none;"><a href="#" onclick="showSection('contenido')">Contenido</a></li>
         <li id="nav-edicion" style="display: none;"><a href="#" onclick="showSection('edicion')">Edición</a></li>
         <!-- NUEVO: Botón de Roles (Oculto por defecto) -->
-        <li id="nav-usuarios" class="super-admin-only" style="display: none;"><a href="#" onclick="showSection('usuarios')">Roles</a></li>
+        <li id="nav-usuarios" style="display: none;"><a href="#" onclick="showSection('usuarios')">Roles</a></li>
 
         <!-- ========================================== -->
         <!-- CONTENEDOR DE AUTENTICACIÓN (LOGIN / PERFIL) -->
@@ -213,8 +213,8 @@
 
                     <div class="form-footer">
                         <div class="meta-info-preview">
-                            <span>Agregado por: <strong>Admin_Emmanuel</strong></span> | 
-                            <span>Fecha: <strong>07/05/2026</strong></span>
+                            <span>Agregado por: <strong id="preview-usuario">Cargando...</strong></span> | 
+                            <span>Fecha: <strong id="preview-fecha">Cargando...</strong></span>
                         </div>
                         <button type="submit" class="btn-primary">Guardar en el Acervo</button>
                     </div>

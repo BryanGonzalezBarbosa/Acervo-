@@ -272,6 +272,7 @@ if (formCarga) {
             formData.append('titulo', tituloPrincipal);
             formData.append('genero', generoFinal);  // <-- AQUÍ QUITAMOS EL 'Pirekua' FIJO
             formData.append('usuario_subida', correoUsuario); // <-- LO AGREGAMOS AL ENVÍO
+            formData.append('tipo_contenido', tipoContenido); // <-- ENVIAMOS LA CATEGORÍA
             formData.append('archivo_audio', audioSencillo);
             formData.append('autor', autorFinal); // <-- NUEVO
             formData.append('descripcion', inputDesc); // <-- NUEVO
@@ -342,6 +343,17 @@ function cargarMusicaDesdeBD() {
             if (!contenedor) return;
 
             canciones.forEach(cancion => {
+                // 🔴 NUEVO: Procesamos quién lo subió y la fecha
+                const subidoPor = cancion.usuario_subida || 'Desconocido';
+                let fechaCard = 'Fecha desconocida';
+                
+                if (cancion.fecha_subida) {
+                    // Formato corto, ej: "12/08/2026"
+                    fechaCard = new Date(cancion.fecha_subida).toLocaleDateString('es-MX', {
+                        year: 'numeric', month: '2-digit', day: '2-digit'
+                    });
+                }
+
                 const tarjeta = document.createElement('div');
                 tarjeta.className = 'card item-biblioteca';
                 tarjeta.dataset.category = 'musica'; 
@@ -357,6 +369,11 @@ function cargarMusicaDesdeBD() {
                     <div class="card-info">
                         <h3>${cancion.titulo}</h3>
                         <p>${cancion.autor || cancion.genero}</p>
+
+                        <!-- 🔴 AQUÍ AGREGAMOS LA INFORMACIÓN DE SUBIDA -->
+                        <p class="meta-info admin-only" style="font-size: 0.8rem; color: #777; margin-top: 5px; margin-bottom: 5px;">
+                            Subido por: ${subidoPor}<br>Fecha: ${fechaCard}
+                        </p>
                         
                         <!-- NUEVO: Botón de eliminar (Oculto para usuarios normales) -->
                         <div class="admin-only" style="margin-top: 10px;">
@@ -490,6 +507,21 @@ function aplicarSesion(correo, nombre, foto, rolDB, mostrarAlertas = false) {
     document.getElementById('perfil-usuario').style.display = 'flex';
     document.getElementById('foto-perfil').src = foto;
     document.getElementById('nav-contenido').style.display = 'block';
+
+    // 🔴 NUEVO: Llenamos la vista previa del formulario de subida
+    const previewUsuario = document.getElementById('preview-usuario');
+    const previewFecha = document.getElementById('preview-fecha');
+
+    if (previewUsuario && previewFecha) {
+        // Ponemos el nombre de la cuenta de Google
+        previewUsuario.textContent = nombre; 
+        
+        // Calculamos la fecha actual
+        const hoy = new Date().toLocaleDateString('es-MX', {
+            year: 'numeric', month: '2-digit', day: '2-digit'
+        });
+        previewFecha.textContent = hoy;
+    }
 
     if (rolDB === 'Administrador') {
         if (mostrarAlertas) alert("¡Bienvenido Admin " + nombre + "!");
@@ -681,6 +713,7 @@ function cerrarSesion() {
     // 3. CANDADO: Ocultamos completamente Contenido y Edición
     document.getElementById('nav-edicion').style.display = 'none';
     document.getElementById('nav-contenido').style.display = 'none';
+    document.getElementById('nav-usuarios').style.display = 'none';
     document.getElementById('foto-perfil').src = "";
     document.body.className = '';
 
@@ -892,8 +925,11 @@ async function cargarHistorial() {
     try {
         const respuesta = await fetch('http://localhost:3000/api/historial');
         const historial = await respuesta.json();
+
+        // 🔴 HERRAMIENTA DE DIAGNÓSTICO: Esto imprimirá los datos crudos en la consola
+        console.log("Datos del historial desde MySQL:", historial);
+
         const tbody = document.getElementById('tabla-historial');
-        
         if (!tbody) return;
         tbody.innerHTML = ''; // Limpiamos tabla
 
@@ -909,11 +945,22 @@ async function cargarHistorial() {
                 hour: '2-digit', minute: '2-digit'
             });
 
+            // SALVAVIDAS: Si el dato viene vacío o indefinido, ponemos un texto por defecto
+            const tituloSeguro = item.titulo || item.Titulo || 'Sin título';
+            const generoSeguro = item.genero || item.Genero || 'Sin categoría';
+            const usuarioSeguro = item.usuario_subida || item.Usuario_subida || 'Usuario Desconocido';
+            // Formateamos la categoría para que la primera letra sea mayúscula
+            const tipoSeguro = (item.tipo_contenido || 'sencillo').toUpperCase();
+
+            // 🔴 NUEVO: Agregamos color: #333; a todos los <td> para que se vean en fondo blanco
             tbody.innerHTML += `
                 <tr style="border-bottom: 1px solid #eee; transition: 0.2s;">
-                    <td style="padding: 12px 10px;"><strong>${item.titulo}</strong></td>
-                    <td style="padding: 12px 10px;"><span class="badge" style="background: var(--primary); color: white; padding: 4px 8px; border-radius: 4px; font-size: 0.8rem;">${item.genero}</span></td>
-                    <td style="padding: 12px 10px;">${item.usuario_subida}</td>
+                    <td style="padding: 12px 10px; color: #333;"><strong>${tituloSeguro}</strong></td>
+                    <td style="padding: 12px 10px; color: #333;">
+                        <span class="badge" style="background: var(--primary); color: white; padding: 4px 8px; border-radius: 4px; font-size: 0.8rem; margin-right: 5px;">${tipoSeguro}</span>
+                        <span style="font-size: 0.85rem; color: #666;">${generoSeguro}</span>
+                    </td>
+                    <td style="padding: 12px 10px; color: #333;">${usuarioSeguro}</td>
                     <td style="padding: 12px 10px; color: #666; font-size: 0.9rem;">${fechaFormateada}</td>
                 </tr>
             `;

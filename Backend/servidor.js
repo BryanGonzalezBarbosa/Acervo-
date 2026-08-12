@@ -39,7 +39,7 @@ conexion.connect((error) => {
 app.get('/api/canciones', (req, res) => {
     // Le agregamos el WHERE para que SOLO traiga los que son sencillos
     const query = `
-        SELECT c.id_cancion, c.titulo, c.duracion, c.genero, c.archivo_url, c.autor, c.descripcion, a.portada_url 
+        SELECT c.id_cancion, c.titulo, c.duracion, c.genero, c.archivo_url, c.autor, c.descripcion, c.usuario_subida, c.fecha_subida, a.portada_url
         FROM canciones c
         JOIN albumes a ON c.id_album = a.id_album
         WHERE a.titulo LIKE '%(Sencillo)%'
@@ -63,7 +63,7 @@ app.post('/api/subir-cancion', upload.fields([
     { name: 'imagen_portada', maxCount: 1 }
 ]), (req, res) => {
     // 🔴 NUEVO: Capturamos usuario_subida
-    const { titulo, genero, autor, descripcion, usuario_subida } = req.body;
+    const { titulo, genero, autor, descripcion, usuario_subida, tipo_contenido } = req.body;
 
     if (!req.files['archivo_audio']) return res.status(400).json({ mensaje: '¡Falta el audio!' });
     
@@ -81,9 +81,9 @@ app.post('/api/subir-cancion', upload.fields([
         
         const nuevoIdAlbum = resultadoAlbum.insertId;
         // 🔴 NUEVO: Agregamos usuario_subida al INSERT
-        const queryCancion = 'INSERT INTO canciones (titulo, duracion, genero, archivo_url, id_album, autor, descripcion, usuario_subida) VALUES (?, ?, ?, ?, ?, ?, ?, ?)';
+        const queryCancion = 'INSERT INTO canciones (titulo, duracion, genero, archivo_url, id_album, autor, descripcion, usuario_subida, tipo_contenido) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)';
         
-        conexion.query(queryCancion, [titulo, '00:00', genero, urlAudio, nuevoIdAlbum, autor || 'Desconocido', descripcion || 'Sin descripción', usuario_subida || 'Desconocido'], (error) => {
+        conexion.query(queryCancion, [titulo, '00:00', genero, urlAudio, nuevoIdAlbum, autor || 'Desconocido', descripcion || 'Sin descripción', usuario_subida || 'Desconocido', tipo_contenido || 'sencillo'], (error) => {
             if (error) return res.status(500).json({ mensaje: 'Error al guardar la canción' });
             res.json({ mensaje: '¡Canción guardada joya en el Acervo!' });
         });
@@ -315,7 +315,7 @@ app.post('/api/roles', express.json(), (req, res) => {
 // ==========================================
 app.get('/api/historial', (req, res) => {
     // Traemos los últimos 10 archivos subidos, ordenados del más nuevo al más viejo
-    const query = 'SELECT titulo, genero, usuario_subida, fecha_subida FROM canciones ORDER BY fecha_subida DESC LIMIT 10';
+    const query = 'SELECT titulo, genero, tipo_contenido, usuario_subida, fecha_subida FROM canciones ORDER BY fecha_subida DESC LIMIT 10';
     
     conexion.query(query, (err, resultados) => {
         if (err) return res.status(500).json({ error: 'Error al consultar el historial' });
