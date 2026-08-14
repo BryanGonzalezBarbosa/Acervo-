@@ -100,7 +100,16 @@ function openDetail(titulo, autor, genero, tipo, desc, url_archivo, url_portada)
             previewTag.innerHTML = "Modo Prueba: <strong>30 segundos disponibles</strong>";
             previewTag.style.color = "#ef4444"; 
         }
-        if(btnFull) btnFull.style.display = "inline-block";
+
+        // 🔴 LA SOLUCIÓN: Limpiamos y reasignamos el botón de la música
+        if(btnFull) {
+            btnFull.style.display = "inline-block";
+            btnFull.innerHTML = "🔒 Solicitar Acceso Completo"; // Frase global
+            
+            // Hacemos que el botón en la música también abra tu ventana de contacto
+            btnFull.onclick = () => abrirModalContacto(); 
+        }
+        
         if(btnDownload) btnDownload.style.display = "none";
     }
 
@@ -121,6 +130,7 @@ function reproducircancion(cancion) {
     
     const reproductor = document.getElementById('main-audio');
     if (reproductor) {
+        reproductor.style.display = "block"; // 🔴 LO VOLVEMOS A MOSTRAR
         reproductor.src = cancion.archivo_url;
         reproductor.play(); 
     }
@@ -139,8 +149,12 @@ function closeDetail() {
 
 window.onclick = function(event) {
     const modal = document.getElementById('modal-detalle');
+    const modalContacto = document.getElementById('modal-contacto'); // 🔴 Agregamos el nuevo modal
     if (event.target == modal) {
         closeDetail();
+    }
+    if (event.target == modalContacto) {
+        cerrarModalContacto();
     }
 }
 
@@ -199,9 +213,6 @@ function generateTrackInputs() {
                     <input type="text" class="track-titulo" placeholder="Título de la canción" required>
                 </div>
                 <div class="track-row">
-                    <input type="text" class="track-duracion" placeholder="Ej: 03:45" required>
-                </div>
-                <div class="track-row">
                     <input type="file" accept="audio/*" class="track-audio file-input-mini" required>
                 </div>
             </div>
@@ -245,6 +256,13 @@ if (formCarga) {
             if (!archivoDocumento) return alert("¡Falta subir el PDF del libro o partitura!");
 
             formData.append('titulo', tituloPrincipal);
+            // 🔴 CAMBIO: Le enviamos a Node.js lo que el usuario eligió en el select
+            formData.append('tipo_contenido', tipoContenido);
+            // 🔴 NUEVO: Enviamos el autor y la descripción
+            formData.append('autor', autorFinal); 
+            formData.append('descripcion', inputDesc);
+            formData.append('genero', generoFinal); 
+            formData.append('usuario_subida', correoUsuario);
             formData.append('archivo_documento', archivoDocumento);
             if (portada) formData.append('imagen_portada', portada);
 
@@ -297,12 +315,16 @@ if (formCarga) {
         if (tipoContenido === 'disco') {
             formData.append('titulo_album', tituloPrincipal);
             formData.append('anio_grabacion', 2026); // Enviamos un año por defecto
-            formData.append('genero', 'Pirekua');    // Enviamos un género por defecto
+            formData.append('genero', generoFinal);    // Enviamos un género por defecto
+            formData.append('autor', autorFinal);     // Autor del álbum
+            formData.append('descripcion', inputDesc); // Descripción
+            
+            // 🔴 ESTA ES LA LÍNEA QUE FALTABA AGREGAR:
+            formData.append('usuario_subida', correoUsuario);
 
             if (portada) formData.append('imagen_portada', portada);
             
             const titulos = document.querySelectorAll('.track-titulo');
-            const duraciones = document.querySelectorAll('.track-duracion');
             const audios = document.querySelectorAll('.track-audio');
             
             if (titulos.length === 0) return alert("¡Genera al menos las cajas para las canciones!");
@@ -313,7 +335,6 @@ if (formCarga) {
                 }
                 
                 formData.append('titulos_canciones', titulos[i].value);
-                formData.append('duraciones', duraciones[i].value);
                 formData.append('audios', audios[i].files[0]); 
             }
 
@@ -386,51 +407,9 @@ function cargarMusicaDesdeBD() {
                 contenedor.appendChild(tarjeta);
             });
 
-            // --- GENERACIÓN AUTOMÁTICA DE FILTROS ---
-            // 1. Sacamos listas únicas (sin repetidos) de lo que llegó de la BD
-            const autoresUnicos = [...new Set(canciones.map(c => c.autor))].filter(a => a);
-            const generosUnicos = [...new Set(canciones.map(c => c.genero))].filter(g => g);
+            // 🔴 NUEVO: Llamamos a la función unificada
+            actualizarFiltros();
 
-            const selectFiltroAutor = document.getElementById('filter-author');
-            const selectFiltroGenero = document.getElementById('filter-genre');
-
-            // 2. Inyectamos los Autores reales
-            if (selectFiltroAutor) {
-                selectFiltroAutor.innerHTML = '<option value="all">Todos los Autores</option>'; // Reiniciamos
-                autoresUnicos.forEach(autor => {
-                    selectFiltroAutor.innerHTML += `<option value="${autor}">${autor}</option>`;
-                });
-            }
-
-            // 3. Inyectamos los Géneros reales
-            if (selectFiltroGenero) {
-                selectFiltroGenero.innerHTML = '<option value="all">Todos los Géneros</option>'; // Reiniciamos
-                generosUnicos.forEach(genero => {
-                    selectFiltroGenero.innerHTML += `<option value="${genero}">${genero}</option>`;
-                });
-            }
-
-            // 4. Inyectamos los Autores reales en el formulario de Edición
-            const selectInputAutor = document.getElementById('input-autor');
-            if (selectInputAutor) {
-                selectInputAutor.innerHTML = '<option value="">Selecciona un autor...</option>'; 
-                autoresUnicos.forEach(autor => {
-                    selectInputAutor.innerHTML += `<option value="${autor}">${autor}</option>`;
-                });
-                // Siempre dejamos la opción de nuevo al final
-                selectInputAutor.innerHTML += `<option value="nuevo" style="color: var(--primary); font-weight: bold;">➕ Agregar nuevo autor...</option>`;
-            }
-
-            // 5. Inyectamos los Géneros reales en el formulario de Edición
-            const selectInputGenero = document.getElementById('input-genero');
-            if (selectInputGenero) {
-                selectInputGenero.innerHTML = '<option value="">Selecciona un género...</option>'; 
-                generosUnicos.forEach(genero => {
-                    selectInputGenero.innerHTML += `<option value="${genero}">${genero}</option>`;
-                });
-                // Siempre dejamos la opción de nuevo al final
-                selectInputGenero.innerHTML += `<option value="nuevo" style="color: var(--primary); font-weight: bold;">➕ Agregar nuevo género...</option>`;
-            }
         })
         .catch(error => console.error("Error al cargar música:", error));
 }
@@ -448,23 +427,161 @@ function cargarLibrosDesdeBD() {
             libros.forEach(libro => {
                 const tarjeta = document.createElement('div');
                 tarjeta.className = 'card item-biblioteca';
-                tarjeta.dataset.category = 'libro'; 
                 
+                // MAGIA: Detectamos la categoría real (libro o partitura)
+                const categoriaReal = libro.nombre_categoria ? libro.nombre_categoria.toLowerCase() : 'libro';
+                tarjeta.dataset.category = categoriaReal; 
+                
+                // 🔴 NUEVO: Conectamos los filtros reales para que el menú de arriba funcione
+                tarjeta.dataset.genre = libro.genero || 'all';
+                tarjeta.dataset.author = libro.autor || 'all';
+
+                // Definimos el color de la etiqueta (Azul para libro, Naranja para partitura)
+                const colorBadge = categoriaReal === 'partitura' ? '#f59e0b' : '#3b82f6';
+                const textoBadge = libro.nombre_categoria || 'Documento';
+
+                // 🔴 NUEVO: Formateamos la fecha y el usuario
+                const subidoPor = libro.usuario_subida || 'Desconocido';
+                let fechaCard = 'Fecha desconocida';
+
+                if (libro.fecha_subida) {
+                    fechaCard = new Date(libro.fecha_subida).toLocaleDateString('es-MX', {
+                        year: 'numeric', month: '2-digit', day: '2-digit'
+                    });
+                }
+
+                // Reemplazamos las comillas simples que puedan venir en el texto para no romper el HTML
+                const libroLimpio = JSON.stringify(libro).replace(/'/g, "\\'");
+
                 tarjeta.innerHTML = `
                     <div class="card-img" 
                          style="background-image: url('${libro.portada_url}'); background-size: cover; background-position: center; cursor: pointer;"
-                         onclick="abrirLibro('${libro.archivo_url}')">
-                        <span class="badge" style="background-color: #3b82f6;">Libro</span>
+                         onclick='abrirModalDocumento(${libroLimpio})'>
+                        <span class="badge" style="background-color: ${colorBadge};">${textoBadge}</span>
                     </div>
                     <div class="card-info">
                         <h3>${libro.titulo}</h3>
-                        <p>Documento • ${libro.anio_publicacion}</p>
+                        <p>${libro.autor || 'Autor desconocido'}</p>
+                        
+                        <!-- 🔴 NUEVO: Mostramos quién lo subió (Solo Administradores/Editores) -->
+                        <p class="meta-info admin-only" style="font-size: 0.8rem; color: #777; margin-top: 5px; margin-bottom: 5px;">
+                            Subido por: ${subidoPor}<br>Fecha: ${fechaCard}
+                        </p>
+
+                        <!-- 🔴 NUEVO: Botón de eliminar exclusivo para admin/editores -->
+                        <div class="admin-only" style="margin-top: 10px;">
+                            <button onclick="eliminarDocumento(${libro.id_documento}, event)" style="background: #ef4444; color: white; border: none; padding: 6px 12px; border-radius: 6px; cursor: pointer; width: 100%; font-weight: bold; transition: 0.3s;">
+                                🗑 Eliminar
+                            </button>
+                        </div>
                     </div>
                 `;
                 contenedor.appendChild(tarjeta);
             });
+
+            // 🔴 NUEVO: Actualizamos los filtros también cuando los libros terminen de cargar
+            actualizarFiltros();
+
         })
         .catch(error => console.error("Error al cargar libros:", error));
+}
+
+// ==========================================
+// ABRIR MODAL DE DOCUMENTOS (LIBROS / PARTITURAS)
+// ==========================================
+function abrirModalDocumento(libro) {
+    const modal = document.getElementById('modal-detalle');
+    if (!modal) return;
+
+    // Verificamos permisos
+    const tieneAcceso = document.body.classList.contains('role-admin') || 
+                        document.body.classList.contains('role-editor') ||
+                        document.body.classList.contains('role-umich');
+
+    // Llenamos los datos
+    document.getElementById('modal-titulo').innerText = libro.titulo;
+    document.getElementById('modal-subtitulo').innerText = `${libro.autor || 'Autor desconocido'} • ${libro.nombre_categoria || 'Documento'}`;
+    document.getElementById('modal-descripcion').innerText = libro.descripcion || 'Este documento no tiene una descripción detallada.';
+    
+    const modalImg = document.getElementById('modal-img');
+    if (modalImg && libro.portada_url) {
+        modalImg.style.backgroundImage = `url('${libro.portada_url}')`;
+    }
+
+    const previewTag = document.getElementById('preview-tag');
+    let btnFull = document.getElementById('btn-full-play');
+    let btnDownload = document.getElementById('btn-download');
+    
+    // Ocultamos y apagamos el reproductor de audio
+    const reproductorAudio = document.getElementById('main-audio');
+    if (reproductorAudio) {
+        reproductorAudio.pause();
+        reproductorAudio.style.display = "none";
+    }
+
+    // Limpiamos AMBOS botones clonándolos para que no se crucen las funciones
+    if (btnDownload) {
+        const nuevoBtnD = btnDownload.cloneNode(true);
+        btnDownload.parentNode.replaceChild(nuevoBtnD, btnDownload);
+        btnDownload = nuevoBtnD; 
+    }
+    if (btnFull) {
+        const nuevoBtnF = btnFull.cloneNode(true);
+        btnFull.parentNode.replaceChild(nuevoBtnF, btnFull);
+        btnFull = nuevoBtnF; 
+    }
+
+    // 🔴 LÓGICA DE BOTONES Y ACCESO
+    if (tieneAcceso) {
+        if (previewTag) {
+            previewTag.innerHTML = "Acceso Institucional habilitado";
+            previewTag.style.color = "#10b981"; 
+        }
+        
+        // Apagamos el de invitado y encendemos el de descarga
+        if (btnFull) btnFull.style.display = "none"; 
+        if (btnDownload) {
+            btnDownload.style.display = "inline-block"; 
+            btnDownload.innerHTML = "📄 Leer PDF Completo";
+            btnDownload.onclick = () => window.open(libro.archivo_url, '_blank');
+        }
+        
+    } else {
+        if (previewTag) {
+            previewTag.innerHTML = "Modo Invitado: <strong>Vista previa</strong>";
+            previewTag.style.color = "#ef4444"; 
+        }
+        
+        // Apagamos el de descarga y ENCENDEMOS EL DE INVITADO
+        if (btnDownload) btnDownload.style.display = "none";
+        
+        // 🔴 LA SOLUCIÓN: Usamos el botón que SÍ se muestra para invitados
+        if (btnFull) {
+            btnFull.style.display = "inline-block"; 
+            btnFull.innerHTML = "🔒 Solicitar Acceso Completo"; 
+            btnFull.onclick = () => abrirModalContacto();
+        }
+    }
+
+    modal.style.display = "block";
+}
+
+// ==========================================
+// FUNCIONES DEL MODAL DE CONTACTO
+// ==========================================
+function abrirModalContacto() {
+    // 1. Cerramos el modal del documento para que no se amontonen las ventanas
+    const modalDocumento = document.getElementById('modal-detalle');
+    if (modalDocumento) modalDocumento.style.display = 'none';
+
+    // 2. Abrimos el nuevo modal de contacto
+    const modalContacto = document.getElementById('modal-contacto');
+    if (modalContacto) modalContacto.style.display = 'block';
+}
+
+function cerrarModalContacto() {
+    const modalContacto = document.getElementById('modal-contacto');
+    if (modalContacto) modalContacto.style.display = 'none';
 }
 
 // ==========================================
@@ -582,28 +699,51 @@ async function cargarAlbumes() {
         const respuesta = await fetch('http://localhost:3000/api/albumes');
         const discos = await respuesta.json();
         
-        // CORRECCIÓN: Ahora apuntamos al grid principal donde está todo lo demás
         const contenedor = document.getElementById('main-grid'); 
         if (!contenedor) return;
 
         discos.forEach(disco => {
-            // CORRECCIÓN: Le agregamos las clases "item-biblioteca" y "data-category" para los filtros
+            const subidoPor = disco.usuario_subida || 'Desconocido';
+            let fechaCard = 'Fecha desconocida';
+            
+            if (disco.fecha_subida) {
+                fechaCard = new Date(disco.fecha_subida).toLocaleDateString('es-MX', {
+                    year: 'numeric', month: '2-digit', day: '2-digit'
+                });
+            }
+
+            const discoLimpio = JSON.stringify(disco).replace(/'/g, "\\'");
+
             const tarjetaHTML = `
-                <div class="card item-biblioteca" data-category="musica" onclick='abrirModalAlbum(${JSON.stringify(disco)})'>
+                <div class="card item-biblioteca" data-category="musica" data-genre="${disco.genero || 'all'}" data-author="${disco.autor || 'all'}" onclick='abrirModalAlbum(${discoLimpio})'>
                     <div class="card-img" style="background-image: url('${disco.portada_url}'); background-size: cover; background-position: center; cursor: pointer;">
-                        <span class="badge" style="background-color: var(--primary);">Álbum Completo</span>
+                        <span class="badge" style="background-color: #059669; color: #ffffff; font-weight: bold;">Álbum Completo</span>
                     </div>
                     <div class="card-info" style="margin-top: 15px;">
                         <h3 style="margin: 0 0 5px 0;">${disco.titulo}</h3>
                         <p style="color: var(--text-gray); font-size: 0.85rem; margin: 0;">
-                            Año: ${disco.anio_grabacion} • ${disco.tracks.length} canciones
+                            ${disco.autor || 'Desconocido'}
                         </p>
+                        
+                        <!-- Quién lo subió (Admin/Editores) -->
+                        <p class="meta-info admin-only" style="font-size: 0.8rem; color: #777; margin-top: 5px; margin-bottom: 5px;">
+                            Subido por: ${subidoPor}<br>Fecha: ${fechaCard}
+                        </p>
+
+                        <!-- Botón Eliminar Álbum -->
+                        <div class="admin-only" style="margin-top: 10px;">
+                            <button onclick="eliminarAlbum(${disco.id_album}, event)" style="background: #ef4444; color: white; border: none; padding: 6px 12px; border-radius: 6px; cursor: pointer; width: 100%; font-weight: bold; transition: 0.3s;">
+                                🗑 Eliminar Álbum
+                            </button>
+                        </div>
                     </div>
                 </div>
             `;
-            
             contenedor.innerHTML += tarjetaHTML;
         });
+
+        // Actualizamos los filtros globales para que reconozcan los géneros/autores si aplica
+        if (typeof actualizarFiltros === 'function') actualizarFiltros();
 
     } catch (error) {
         console.error("Error al cargar los discos:", error);
@@ -617,13 +757,27 @@ function abrirModalAlbum(disco) {
     const modal = document.getElementById('modal-detalle');
     if (!modal) return;
 
+    document.getElementById('modal-titulo').innerText = disco.titulo;
+    document.getElementById('modal-subtitulo').innerText = `${disco.autor || 'Desconocido'} • ${disco.genero || 'Álbum Completo'}`;
+    document.getElementById('modal-descripcion').innerText = disco.descripcion || 'Este álbum no tiene una descripción detallada.';
+
+    // 🔴 INYECTAMOS LA DESCRIPCIÓN AQUÍ
+    const descElement = document.getElementById('modal-descripcion');
+    if (descElement) {
+        descElement.innerText = disco.descripcion || 'Sin descripción disponible para este álbum.';
+    }
+
+    // 🔴 CARGAMOS LA FOTO DEL ÁLBUM EN LA VENTANA
+    const modalImg = document.getElementById('modal-img');
+    if (modalImg && disco.portada_url) {
+        modalImg.style.backgroundImage = `url('${disco.portada_url}')`;
+    }
+
     // Evaluamos quién está intentando ver el disco
     const isRegistered = document.body.classList.contains('role-admin') || 
                          document.body.classList.contains('role-editor') ||
                          document.body.classList.contains('role-umich');
 
-    document.getElementById('modal-titulo').innerText = disco.titulo;
-    document.getElementById('modal-subtitulo').innerText = `Álbum • ${disco.anio_grabacion}`;
     
     let tracklistHTML = '<div class="album-tracklist" style="margin-top: 15px;">';
     
@@ -647,8 +801,8 @@ function abrirModalAlbum(disco) {
     }
     tracklistHTML += '</div>';
 
-    const descElement = document.getElementById('modal-descripcion');
-    if (descElement) descElement.innerHTML = tracklistHTML;
+    const contenedorTracks = document.getElementById('modal-descripcion');
+    if (contenedorTracks) contenedorTracks.innerHTML += tracklistHTML; // Usamos += para que se ponga abajo de la descripción
 
     const previewTag = document.getElementById('preview-tag');
     const btnFull = document.getElementById('btn-full-play');
@@ -681,7 +835,11 @@ function abrirModalAlbum(disco) {
             previewTag.innerHTML = "Modo Prueba: <strong>30 segundos por track</strong>";
             previewTag.style.color = "#ef4444"; 
         }
-        if (btnFull) btnFull.style.display = "inline-block";
+        if (btnFull) {
+            btnFull.style.display = "inline-block";
+            btnFull.innerHTML = "🔒 Solicitar acceso completo";
+            btnFull.onclick = () => abrirModalContacto(); // Abre tu ventana de contacto
+        }
         
         // Lo desaparecemos y lo desactivamos por si acaso
         if (btnDownload) {
@@ -919,72 +1077,104 @@ if (formRoles) {
 }
 
 // ==========================================
-// 17. CARGAR HISTORIAL DE ACTIVIDAD
+// REPRODUCIR TRACK ESPECÍFICO DE UN ÁLBUM
 // ==========================================
-async function cargarHistorial() {
-    try {
-        const respuesta = await fetch('http://localhost:3000/api/historial');
-        const historial = await respuesta.json();
-
-        // 🔴 HERRAMIENTA DE DIAGNÓSTICO: Esto imprimirá los datos crudos en la consola
-        console.log("Datos del historial desde MySQL:", historial);
-
-        const tbody = document.getElementById('tabla-historial');
-        if (!tbody) return;
-        tbody.innerHTML = ''; // Limpiamos tabla
-
-        if (historial.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="4" style="padding: 15px; text-align: center; color: #999;">Aún no hay archivos registrados en el acervo.</td></tr>';
-            return;
-        }
-
-        historial.forEach(item => {
-            // Formateamos la fecha al estilo local de México
-            const fechaFormateada = new Date(item.fecha_subida).toLocaleString('es-MX', {
-                year: 'numeric', month: 'short', day: 'numeric',
-                hour: '2-digit', minute: '2-digit'
-            });
-
-            // SALVAVIDAS: Si el dato viene vacío o indefinido, ponemos un texto por defecto
-            const tituloSeguro = item.titulo || item.Titulo || 'Sin título';
-            const generoSeguro = item.genero || item.Genero || 'Sin categoría';
-            const usuarioSeguro = item.usuario_subida || item.Usuario_subida || 'Usuario Desconocido';
-            // Formateamos la categoría para que la primera letra sea mayúscula
-            const tipoSeguro = (item.tipo_contenido || 'sencillo').toUpperCase();
-
-            // 🔴 NUEVO: Agregamos color: #333; a todos los <td> para que se vean en fondo blanco
-            tbody.innerHTML += `
-                <tr style="border-bottom: 1px solid #eee; transition: 0.2s;">
-                    <td style="padding: 12px 10px; color: #333;"><strong>${tituloSeguro}</strong></td>
-                    <td style="padding: 12px 10px; color: #333;">
-                        <span class="badge" style="background: var(--primary); color: white; padding: 4px 8px; border-radius: 4px; font-size: 0.8rem; margin-right: 5px;">${tipoSeguro}</span>
-                        <span style="font-size: 0.85rem; color: #666;">${generoSeguro}</span>
-                    </td>
-                    <td style="padding: 12px 10px; color: #333;">${usuarioSeguro}</td>
-                    <td style="padding: 12px 10px; color: #666; font-size: 0.9rem;">${fechaFormateada}</td>
-                </tr>
-            `;
-        });
-    } catch (error) {
-        console.error("Error al cargar el historial:", error);
+function reproducirTrack(urlAudio) {
+    const reproductor = document.getElementById('main-audio');
+    if (reproductor) {
+        reproductor.style.display = "block"; // Aseguramos que se vea por si venía de un libro
+        reproductor.src = urlAudio;
+        reproductor.play();
     }
 }
 
-// Función para mostrar/ocultar la tabla al presionar el botón
-function toggleHistorial() {
-    const contenedor = document.getElementById('contenedor-historial');
-    const boton = document.getElementById('btn-toggle-historial');
+// ==========================================
+// ELIMINAR ALBUMS COMPLETOS (ADMINISTRADORES)
+// ==========================================
+async function eliminarAlbum(id, evento) {
+    evento.stopPropagation(); 
+    const confirmacion = confirm("¿Estás seguro de eliminar todo este álbum y sus canciones? Esta acción es irreversible.");
+    if (!confirmacion) return;
 
-    if (contenedor.style.display === 'none') {
-        // Mostramos la tabla
-        contenedor.style.display = 'block';
-        boton.innerHTML = 'Ocultar Historial';
-        // Pedimos los datos al servidor en este preciso momento
-        cargarHistorial();
-    } else {
-        // Ocultamos la tabla
-        contenedor.style.display = 'none';
-        boton.innerHTML = '📜 Ver Historial de Subidas';
+    try {
+        const respuesta = await fetch(`http://localhost:3000/api/albumes/${id}`, { method: 'DELETE' });
+        const data = await respuesta.json();
+        alert(data.mensaje);
+        location.reload();
+    } catch (error) {
+        console.error("Error al eliminar álbum:", error);
+        alert("Hubo un problema al intentar eliminar el disco.");
+    }
+}
+
+
+// ==========================================
+// ELIMINAR DOCUMENTOS (LIBROS / PARTITURAS)
+// ==========================================
+async function eliminarDocumento(id, evento) {
+    evento.stopPropagation(); // Evita que se abra el modal al presionar eliminar
+    
+    const confirmacion = confirm("¿Estás seguro de que deseas eliminar este documento del Acervo? Esta acción es irreversible.");
+    if (!confirmacion) return;
+
+    try {
+        const respuesta = await fetch(`http://localhost:3000/api/documentos/${id}`, { 
+            method: 'DELETE' 
+        });
+        
+        const data = await respuesta.json();
+        alert(data.mensaje);
+        location.reload(); 
+    } catch (error) {
+        console.error("Error al eliminar documento:", error);
+        alert("Hubo un problema al intentar eliminar el archivo.");
+    }
+}
+
+// ==========================================
+// ACTUALIZAR FILTROS Y FORMULARIOS UNIFICADOS
+// ==========================================
+function actualizarFiltros() {
+    // 1. Buscamos todas las tarjetas en la pantalla (Música y Libros)
+    const tarjetas = document.querySelectorAll('.item-biblioteca');
+    const autoresUnicos = new Set();
+    const generosUnicos = new Set();
+
+    // 2. Extraemos autores y géneros de cada tarjeta que exista
+    tarjetas.forEach(tarjeta => {
+        if (tarjeta.dataset.author && tarjeta.dataset.author !== 'all') {
+            autoresUnicos.add(tarjeta.dataset.author);
+        }
+        if (tarjeta.dataset.genre && tarjeta.dataset.genre !== 'all') {
+            generosUnicos.add(tarjeta.dataset.genre);
+        }
+    });
+
+    const selectFiltroAutor = document.getElementById('filter-author');
+    const selectFiltroGenero = document.getElementById('filter-genre');
+    const selectInputAutor = document.getElementById('input-autor');
+    const selectInputGenero = document.getElementById('input-genero');
+
+    // 3. Llenamos los filtros superiores de búsqueda
+    if (selectFiltroAutor) {
+        selectFiltroAutor.innerHTML = '<option value="all">Todos los Autores</option>';
+        autoresUnicos.forEach(autor => selectFiltroAutor.innerHTML += `<option value="${autor}">${autor}</option>`);
+    }
+    if (selectFiltroGenero) {
+        selectFiltroGenero.innerHTML = '<option value="all">Todos los Géneros</option>';
+        generosUnicos.forEach(genero => selectFiltroGenero.innerHTML += `<option value="${genero}">${genero}</option>`);
+    }
+
+    // 4. Llenamos el formulario de subida (Pestaña Edición)
+    if (selectInputAutor) {
+        selectInputAutor.innerHTML = '<option value="">Selecciona un autor...</option>';
+        autoresUnicos.forEach(autor => selectInputAutor.innerHTML += `<option value="${autor}">${autor}</option>`);
+        selectInputAutor.innerHTML += `<option value="nuevo" style="color: var(--primary); font-weight: bold;">➕ Agregar nuevo autor...</option>`;
+    }
+    if (selectInputGenero) {
+        selectInputGenero.innerHTML = '<option value="">Selecciona un género...</option>';
+        generosUnicos.forEach(genero => selectInputGenero.innerHTML += `<option value="${genero}">${genero}</option>`);
+        selectInputGenero.innerHTML += `<option value="nuevo" style="color: var(--primary); font-weight: bold;">➕ Agregar nuevo género...</option>`;
     }
 }
 

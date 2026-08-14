@@ -75,8 +75,9 @@ app.post('/api/subir-cancion', upload.fields([
 
     const nombreAlbum = titulo + " (Sencillo)";
     const queryAlbum = 'INSERT INTO albumes (titulo, anio_grabacion, portada_url) VALUES (?, ?, ?)';
+    const anioActual = new Date().getFullYear();
     
-    conexion.query(queryAlbum, [nombreAlbum, 2026, urlPortada], (err, resultadoAlbum) => {
+    conexion.query(queryAlbum, [nombreAlbum, anioActual, urlPortada], (err, resultadoAlbum) => {
         if (err) return res.status(500).json({ mensaje: 'Error al crear el álbum' });
         
         const nuevoIdAlbum = resultadoAlbum.insertId;
@@ -97,42 +98,53 @@ app.post('/api/subir-libro', upload.fields([
     { name: 'archivo_documento', maxCount: 1 },
     { name: 'imagen_portada', maxCount: 1 } 
 ]), (req, res) => {
-    const { titulo } = req.body; 
-
+    // 🔴 CAMBIO 1: Capturamos 'tipo_contenido'
+    const { titulo, tipo_contenido, autor, descripcion, genero, usuario_subida } = req.body;
+    
     if (!req.files['archivo_documento']) return res.status(400).json({ mensaje: '¡Falta el PDF!' });
     
     // 1. Armamos la ruta del PDF
     const urlPdf = 'http://localhost:3000/uploads/' + req.files['archivo_documento'][0].filename;
 
-    // 2. Armamos la ruta de la Portada (Si no suben, ponemos la azul por defecto)
+    // 2. Armamos la ruta de la Portada
     let urlPortada = 'https://placehold.co/400x400/3b82f6/ffffff?text=Libro+Sin+Portada';
     if (req.files['imagen_portada']) {
         urlPortada = 'http://localhost:3000/uploads/' + req.files['imagen_portada'][0].filename;
     }
 
-    // 3. AHORA SÍ: Insertamos todo, incluyendo la portada_url
-    const queryDocumento = 'INSERT INTO documentos (titulo, anio_publicacion, archivo_url, portada_url, id_categoria) VALUES (?, ?, ?, ?, ?)';
-    
-    // Mandamos el año 2026 y la categoría 1 de forma automática por ahora
-    conexion.query(queryDocumento, [titulo, 2026, urlPdf, urlPortada, 1], (error) => {
+    // 🔴 CAMBIO 2: Lógica para saber si es 1 (Libro) o 2 (Partitura)
+    let idCategoria = 1; 
+    if (tipo_contenido === 'partitura') {
+        idCategoria = 2; 
+    }
+
+    const anioActual = new Date().getFullYear();
+
+    // 3. AHORA SÍ: Insertamos todo usando nuestra variable 'idCategoria'
+    const queryDocumento = 'INSERT INTO documentos (titulo, anio_publicacion, archivo_url, portada_url, id_categoria, autor, descripcion, genero, usuario_subida) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)';
+    conexion.query(queryDocumento, [titulo, anioActual, urlPdf, urlPortada, idCategoria, autor || 'Desconocido', descripcion || 'Sin descripción', genero || 'Sin categoría', usuario_subida || 'Desconocido'], (error) => {
         if (error) {
             console.error(error);
-            return res.status(500).json({ mensaje: 'Error al guardar el libro' });
+            return res.status(500).json({ mensaje: 'Error al guardar el documento' });
         }
-        res.json({ mensaje: '¡Libro guardado con su portada en el Acervo!' });
+        res.json({ mensaje: '¡Documento guardado con su portada en el Acervo!' });
     });
 });
 
 app.get('/api/libros', (req, res) => {
-    // Pedimos los datos del libro a tu tabla documentos
-    const query = 'SELECT id_documento, titulo, anio_publicacion, archivo_url, portada_url FROM documentos';
+    // 🔴 NUEVO: Hacemos JOIN para traer si es 'Libro' o 'Partitura'
+    const query = `
+        SELECT d.id_documento, d.titulo, d.anio_publicacion, d.archivo_url, d.portada_url, c.nombre_categoria, d.autor, d.descripcion, d.genero, d.usuario_subida, d.fecha_subida 
+        FROM documentos d
+        LEFT JOIN categorias_documento c ON d.id_categoria = c.id_categoria
+    `;
     
     conexion.query(query, (error, resultados) => {
         if (error) {
             console.error("Error jalando libros:", error);
             res.status(500).send('Error al obtener los libros');
         } else {
-            res.json(resultados); // Se los mandamos a la web
+            res.json(resultados); 
         }
     });
 });
@@ -142,49 +154,56 @@ app.get('/api/libros', (req, res) => {
 // ==========================================
 app.post('/api/subir-album', upload.fields([
     { name: 'imagen_portada', maxCount: 1 },
-    { name: 'audios', maxCount: 20 } // Aceptamos hasta 20 archivos de audio de golpe
+    { name: 'audios', maxCount: 20 } 
 ]), (req, res) => {
     
-    // Recibimos los datos generales y los arreglos de canciones
-    const { titulo_album, anio_grabacion, titulos_canciones, duraciones, genero } = req.body;
+    console.log("BODY RECIBIDO:", req.body);
+    console.log("ARCHIVOS RECIBIDOS:", req.files);
+
+    const { titulo_album, anio_grabacion, titulos_canciones, genero, autor, descripcion, usuario_subida } = req.body;
 
     if (!req.files['audios'] || req.files['audios'].length === 0) {
         return res.status(400).json({ mensaje: '¡Faltan las canciones del disco!' });
     }
 
-    // 1. Armamos la portada
     let urlPortada = 'https://placehold.co/400x400/10b981/ffffff?text=Disco+Sin+Portada';
     if (req.files['imagen_portada']) {
         urlPortada = 'http://localhost:3000/uploads/' + req.files['imagen_portada'][0].filename;
     }
 
-    // 2. Creamos el Álbum en la base de datos
-    const queryAlbum = 'INSERT INTO albumes (titulo, anio_grabacion, portada_url) VALUES (?, ?, ?)';
-    conexion.query(queryAlbum, [titulo_album, anio_grabacion || 2026, urlPortada], (err, resultadoAlbum) => {
-        if (err) return res.status(500).json({ mensaje: 'Error al crear el cascarón del álbum' });
+    const anioActual = new Date().getFullYear();
+    // 🔴 DECLARAMOS LAS VARIABLES CORRECTAMENTE AQUÍ:
+    const usuarioFinal = usuario_subida || 'Desconocido';
+    const autorFinal = autor || 'Desconocido';
+    const generoFinal = genero || 'Sin género';
+    const descripcionFinal = descripcion || 'Sin descripción'; // 🔴 Definimos la variable limpia
 
-        // Guardamos el ID del nuevo álbum
+    // 1. Creamos el Álbum en la base de datos (con los 4 valores mapeados correctamente)
+    const queryAlbum = 'INSERT INTO albumes (titulo, anio_grabacion, portada_url, usuario_subida, autor, genero, descripcion) VALUES (?, ?, ?, ?, ?, ?, ?)';
+    conexion.query(queryAlbum, [titulo_album, anio_grabacion || anioActual, urlPortada, usuarioFinal, autorFinal, generoFinal, descripcionFinal], (err, resultadoAlbum) => {
+        
+        if (err) {
+            console.error("❌ ERROR AL INSERTAR ÁLBUM:", err);
+            return res.status(500).json({ mensaje: 'Error al crear el cascarón del álbum en la base de datos' });
+        }
+
         const nuevoIdAlbum = resultadoAlbum.insertId;
         const archivosDeAudio = req.files['audios'];
         
         let cancionesGuardadas = 0;
 
-        // 3. Iteramos sobre cada archivo recibido para guardarlo en la tabla canciones
         archivosDeAudio.forEach((archivo, index) => {
-            // Como multer y formData a veces mandan un solo string si es 1 elemento, o un array si son varios,
-            // aseguramos que lo tratamos bien.
             const tituloRola = Array.isArray(titulos_canciones) ? titulos_canciones[index] : titulos_canciones;
-            const duracionRola = Array.isArray(duraciones) ? duraciones[index] : duraciones;
+            const duracionRola = '00:00'; // Placeholder, ya que no estamos recibiendo la duración real
             const urlAudio = 'http://localhost:3000/uploads/' + archivo.filename;
 
-            const queryCancion = 'INSERT INTO canciones (titulo, duracion, genero, archivo_url, id_album) VALUES (?, ?, ?, ?, ?)';
+            const queryCancion = 'INSERT INTO canciones (titulo, duracion, genero, archivo_url, id_album, autor, usuario_subida) VALUES (?, ?, ?, ?, ?, ?, ?)';
             
-            conexion.query(queryCancion, [tituloRola, duracionRola, genero || 'Pirekua', urlAudio, nuevoIdAlbum], (error) => {
+            conexion.query(queryCancion, [tituloRola, duracionRola, generoFinal, urlAudio, nuevoIdAlbum, autorFinal, usuarioFinal], (error) => {
                 if (error) console.error("Error al guardar el track:", error);
                 
                 cancionesGuardadas++;
                 
-                // Si ya procesamos la última canción, respondemos al frontend
                 if (cancionesGuardadas === archivosDeAudio.length) {
                     res.json({ mensaje: `¡Álbum guardado con ${archivosDeAudio.length} canciones exitosamente!` });
                 }
@@ -198,7 +217,7 @@ app.post('/api/subir-album', upload.fields([
 // ==========================================
 app.get('/api/albumes', (req, res) => {
     // 1. Buscamos los álbumes reales (ignoramos los que dicen "(Sencillo)")
-    const queryAlbumes = "SELECT * FROM albumes WHERE titulo NOT LIKE '%(Sencillo)%'";
+    const queryAlbumes = "SELECT id_album, titulo, anio_grabacion, portada_url, usuario_subida, fecha_subida, autor, genero, descripcion FROM albumes WHERE titulo NOT LIKE '%(Sencillo)%'";
     
     conexion.query(queryAlbumes, (err, albumes) => {
         if (err) {
@@ -222,6 +241,11 @@ app.get('/api/albumes', (req, res) => {
                     titulo: disco.titulo,
                     anio_grabacion: disco.anio_grabacion,
                     portada_url: disco.portada_url,
+                    descripcion: disco.descripcion, // 🔴 NUEVO
+                    usuario_subida: disco.usuario_subida, // 🔴 NUEVO
+                    fecha_subida: disco.fecha_subida,     // 🔴 NUEVO
+                    autor: disco.autor,     // 🔴 Incluido
+                    genero: disco.genero,   // 🔴 Incluido
                     // Filtramos solo las canciones que le pertenecen a este disco en específico
                     tracks: canciones.filter(cancion => cancion.id_album === disco.id_album)
                 };
@@ -253,6 +277,52 @@ app.delete('/api/canciones/:id', (req, res) => {
         }
 
         res.json({ mensaje: '¡Contenido eliminado exitosamente del Acervo!' });
+    });
+});
+
+// ==========================================
+// RUTA: ELIMINAR DOCUMENTO (DELETE)
+// ==========================================
+app.delete('/api/documentos/:id', (req, res) => {
+    const idDocumento = req.params.id;
+
+    // Borramos el documento de la base de datos
+    const queryEliminar = 'DELETE FROM documentos WHERE id_documento = ?';
+    
+    conexion.query(queryEliminar, [idDocumento], (error, resultado) => {
+        if (error) {
+            console.error("Error al eliminar el documento:", error);
+            return res.status(500).json({ mensaje: 'Error interno al intentar eliminar' });
+        }
+        
+        if (resultado.affectedRows === 0) {
+            return res.status(404).json({ mensaje: 'Documento no encontrado en la base de datos' });
+        }
+
+        res.json({ mensaje: '¡Documento eliminado exitosamente del Acervo!' });
+    });
+});
+
+// ==========================================
+// RUTA: ELIMINAR ÁLBUM COMPLETO (DELETE)
+// ==========================================
+app.delete('/api/albumes/:id', (req, res) => {
+    const idAlbum = req.params.id;
+
+    // Primero borramos las canciones que pertenecen a este álbum
+    conexion.query('DELETE FROM canciones WHERE id_album = ?', [idAlbum], (err) => {
+        if (err) return res.status(500).json({ mensaje: 'Error al eliminar las canciones del álbum' });
+
+        // Luego borramos el álbum principal
+        conexion.query('DELETE FROM albumes WHERE id_album = ?', [idAlbum], (error, resultado) => {
+            if (error) return res.status(500).json({ mensaje: 'Error al eliminar el álbum' });
+            
+            if (resultado.affectedRows === 0) {
+                return res.status(404).json({ mensaje: 'Álbum no encontrado' });
+            }
+
+            res.json({ mensaje: '¡Álbum y sus canciones eliminados exitosamente!' });
+        });
     });
 });
 

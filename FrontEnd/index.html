@@ -219,32 +219,6 @@
                         <button type="submit" class="btn-primary">Guardar en el Acervo</button>
                     </div>
                 </form>
-                <!-- NUEVO: Botón para mostrar/ocultar el historial -->
-                <div style="text-align: center; margin-top: 40px;">
-                    <button type="button" id="btn-toggle-historial" onclick="toggleHistorial()" style="background: white; color: var(--primary); border: 2px solid var(--primary); padding: 10px 20px; border-radius: 6px; cursor: pointer; font-weight: bold; transition: 0.3s;">
-                        📜 Ver Historial de Subidas
-                    </button>
-                </div>
-
-                <!-- Registro de Actividad (Oculto por defecto) -->
-                <div id="contenedor-historial" class="historial-container" style="display: none; margin-top: 20px; background: white; padding: 20px; border-radius: 10px; box-shadow: 0 4px 6px rgba(0,0,0,0.05);">
-                    <h3 style="margin-bottom: 15px; color: var(--primary);">🕒 Historial de Subidas Recientes</h3>
-                    <div style="overflow-x: auto;">
-                        <table style="width: 100%; text-align: left; border-collapse: collapse; min-width: 600px;">
-                            <thead>
-                                <tr style="border-bottom: 2px solid #eee; color: #666;">
-                                    <th style="padding: 12px 10px;">Contenido</th>
-                                    <th style="padding: 12px 10px;">Categoría</th>
-                                    <th style="padding: 12px 10px;">Subido por</th>
-                                    <th style="padding: 12px 10px;">Fecha y Hora</th>
-                                </tr>
-                            </thead>
-                            <tbody id="tabla-historial">
-                                <!-- JS llenará las filas aquí -->
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
             </div>
         </section>
 
@@ -320,5 +294,28 @@
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
     <script src="script.js"></script>
+
+    <!-- 🔴 NUEVO: MODAL DE CONTACTO -->
+    <div id="modal-contacto" class="modal" style="display: none; position: fixed; z-index: 2000; left: 0; top: 0; width: 100%; height: 100%; overflow: auto; background-color: rgba(0,0,0,0.8);">
+        <div class="modal-content" style="background-color: #18181b; margin: 10% auto; padding: 25px; border: 1px solid #27272a; width: 90%; max-width: 450px; border-radius: 12px; color: white; text-align: center; box-shadow: 0 4px 20px rgba(0,0,0,0.5);">
+            <span onclick="cerrarModalContacto()" style="color: #aaa; float: right; font-size: 28px; font-weight: bold; cursor: pointer; transition: 0.2s;" onmouseover="this.style.color='white'" onmouseout="this.style.color='#aaa'">&times;</span>
+            
+            <h2 style="margin-top: 10px; color: #10b981;">Solicitar Acceso</h2>
+            <p style="color: #a1a1aa; font-size: 0.95rem; line-height: 1.6; margin-bottom: 20px;">
+                Este archivo es de acceso restringido. Para solicitar una copia completa o permisos de lectura, comunícate con la administración del Acervo:
+            </p>
+            
+            <div style="background: #09090b; padding: 15px; border-radius: 8px; text-align: left; border: 1px solid #27272a; font-size: 0.9rem;">
+                <p style="margin: 8px 0;"><strong>📧 Correo:</strong> profe@eumich.mx</p>
+                <p style="margin: 8px 0;"><strong>🏛️ Institución:</strong> Facultad de Ingeniería Eléctrica</p>
+                <p style="margin: 8px 0;"><strong>📍 Ubicación:</strong> Morelia, Michoacán</p>
+            </div>
+            
+            <button onclick="cerrarModalContacto()" style="margin-top: 25px; background: #3f3f46; color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-weight: bold; width: 100%; transition: 0.3s;" onmouseover="this.style.background='#52525b'" onmouseout="this.style.background='#3f3f46'">
+                Entendido
+            </button>
+        </div>
+    </div>
+
 </body>
 </html>
