@@ -246,6 +246,8 @@ if (formCarga) {
         // 🔴 NUEVO: Sacamos quién está logueado en este momento
         const sesionActual = JSON.parse(localStorage.getItem('acervo_sesion'));
         const correoUsuario = sesionActual ? sesionActual.correo : 'Usuario Desconocido';
+        const selectVisibilidad = document.getElementById('input-visibilidad');
+        const visibilidadFinal = selectVisibilidad ? selectVisibilidad.value : 'publico';
 
         // ---------------------------------------------------------
         // RUTA A: LIBROS Y PARTITURAS
@@ -264,6 +266,7 @@ if (formCarga) {
             formData.append('genero', generoFinal); 
             formData.append('usuario_subida', correoUsuario);
             formData.append('archivo_documento', archivoDocumento);
+            formData.append('visibilidad', visibilidadFinal);
             if (portada) formData.append('imagen_portada', portada);
 
             try {
@@ -294,6 +297,7 @@ if (formCarga) {
             formData.append('archivo_audio', audioSencillo);
             formData.append('autor', autorFinal); // <-- NUEVO
             formData.append('descripcion', inputDesc); // <-- NUEVO
+            formData.append('visibilidad', visibilidadFinal);
             if (portada) formData.append('imagen_portada', portada);
 
             try {
@@ -318,6 +322,7 @@ if (formCarga) {
             formData.append('genero', generoFinal);    // Enviamos un género por defecto
             formData.append('autor', autorFinal);     // Autor del álbum
             formData.append('descripcion', inputDesc); // Descripción
+            formData.append('visibilidad', visibilidadFinal);
             
             // 🔴 ESTA ES LA LÍNEA QUE FALTABA AGREGAR:
             formData.append('usuario_subida', correoUsuario);
@@ -363,55 +368,135 @@ function cargarMusicaDesdeBD() {
             const contenedor = document.getElementById('main-grid');
             if (!contenedor) return;
 
+            const esInstitucional = document.body.classList.contains('role-umich') || 
+                                    document.body.classList.contains('role-admin') || 
+                                    document.body.classList.contains('role-editor');
+
             canciones.forEach(cancion => {
-                // 🔴 NUEVO: Procesamos quién lo subió y la fecha
+                // 🔴 REGLA 1: Filtrar contenido Privado
+                if (cancion.visibilidad === 'privado' && !esInstitucional) return;
+
                 const subidoPor = cancion.usuario_subida || 'Desconocido';
-                let fechaCard = 'Fecha desconocida';
+                let fechaCard = cancion.fecha_subida ? new Date(cancion.fecha_subida).toLocaleDateString('es-MX') : 'Fecha desconocida';
+
+                const objLimpio = JSON.stringify(cancion).replace(/'/g, "\\'");
                 
-                if (cancion.fecha_subida) {
-                    // Formato corto, ej: "12/08/2026"
-                    fechaCard = new Date(cancion.fecha_subida).toLocaleDateString('es-MX', {
-                        year: 'numeric', month: '2-digit', day: '2-digit'
-                    });
+                // 🔴 REGLA 2: Botones Dinámicos
+                let botonesAdmin = '';
+                if (document.body.classList.contains('role-admin')) {
+                    botonesAdmin = `
+                        <div class="admin-only" style="display:flex; gap:5px; margin-top:10px;">
+                            <button onclick='abrirModalEditar("sencillo", ${objLimpio}, event)' class="btn-action btn-edit">✏️ Editar</button>
+                            <button onclick="eliminarCancion(${cancion.id_cancion}, event)" class="btn-action btn-delete">🗑 Eliminar</button>
+                        </div>
+                    `;
+                } else if (document.body.classList.contains('role-editor')) {
+                    botonesAdmin = `
+                        <div class="admin-only" style="display:flex; gap:5px; margin-top:10px;">
+                            <button onclick='abrirModalEditar("sencillo", ${objLimpio}, event)' class="btn-action btn-edit">✏️ Editar</button>
+                            <button onclick="solicitarBaja('canciones', ${cancion.id_cancion}, '${cancion.titulo}', event)" class="btn-action btn-request">⚠️ Solicitar Baja</button>
+                        </div>
+                    `;
                 }
+
+                const candadoIcon = cancion.visibilidad === 'privado' ? '🔒 Privado' : '';
 
                 const tarjeta = document.createElement('div');
                 tarjeta.className = 'card item-biblioteca';
                 tarjeta.dataset.category = 'musica'; 
                 tarjeta.dataset.genre = cancion.genero;
-                tarjeta.dataset.author = cancion.autor; // <-- ¡ESTO HACE QUE FUNCIONE EL FILTRO DE AUTOR!
+                tarjeta.dataset.author = cancion.autor;
 
                 tarjeta.innerHTML = `
-                    <div class="card-img" 
-                         style="background-image: url('${cancion.portada_url}'); background-size: cover; background-position: center; cursor: pointer;"
-                         onclick='reproducircancion(${JSON.stringify(cancion)})'>
-                        <span class="badge">Canción</span>
+                    <div class="card-img" style="background-image: url('${cancion.portada_url}');" onclick='reproducircancion(${JSON.stringify(cancion)})'>
+                        <span class="badge">Canción ${candadoIcon}</span>
                     </div>
                     <div class="card-info">
                         <h3>${cancion.titulo}</h3>
                         <p>${cancion.autor || cancion.genero}</p>
-
-                        <!-- 🔴 AQUÍ AGREGAMOS LA INFORMACIÓN DE SUBIDA -->
-                        <p class="meta-info admin-only" style="font-size: 0.8rem; color: #777; margin-top: 5px; margin-bottom: 5px;">
-                            Subido por: ${subidoPor}<br>Fecha: ${fechaCard}
-                        </p>
-                        
-                        <!-- NUEVO: Botón de eliminar (Oculto para usuarios normales) -->
-                        <div class="admin-only" style="margin-top: 10px;">
-                            <button onclick="eliminarCancion(${cancion.id_cancion}, event)" style="background: #ef4444; color: white; border: none; padding: 6px 12px; border-radius: 6px; cursor: pointer; width: 100%; font-weight: bold; transition: 0.3s;">
-                                🗑 Eliminar
-                            </button>
-                        </div>
+                        <p class="meta-info admin-only" style="font-size: 0.8rem; color: #777;">Subido por: ${subidoPor}<br>Fecha: ${fechaCard}</p>
+                        ${botonesAdmin}
                     </div>
                 `;
                 contenedor.appendChild(tarjeta);
             });
-
-            // 🔴 NUEVO: Llamamos a la función unificada
             actualizarFiltros();
-
         })
-        .catch(error => console.error("Error al cargar música:", error));
+        .catch(error => console.error("Error:", error));
+}
+
+// ==========================================
+// LÓGICA DEL PANEL DE EDICIÓN FLOTANTE
+// ==========================================
+function abrirModalEditar(tipo, objeto, evento) {
+    evento.stopPropagation(); // Evitar que se abra la ventana de fondo
+    
+    // 1. Guardamos el ID real en los campos ocultos
+    document.getElementById('edit-tipo').value = tipo;
+    
+    if (tipo === 'documento') {
+        document.getElementById('edit-id').value = objeto.id_documento;
+    } else if (tipo === 'album') {
+        document.getElementById('edit-id').value = objeto.id_album;
+    } else {
+        document.getElementById('edit-id').value = objeto.id_cancion;
+    }
+    
+    // 2. Rellenamos el formulario con la información actual de la base de datos
+    document.getElementById('edit-titulo').value = objeto.titulo || '';
+    document.getElementById('edit-autor').value = objeto.autor || '';
+    document.getElementById('edit-genero').value = objeto.genero || '';
+    document.getElementById('edit-descripcion').value = objeto.descripcion || '';
+    document.getElementById('edit-visibilidad').value = objeto.visibilidad || 'publico';
+    
+    // 3. Mostramos la ventana
+    document.getElementById('modal-edicion').style.display = 'block';
+}
+
+function cerrarModalEditar() {
+    document.getElementById('modal-edicion').style.display = 'none';
+}
+
+// 🔴 FUNCIÓN DIRECTA PARA GUARDAR LOS CAMBIOS
+async function guardarEdicion(e) {
+    e.preventDefault(); // Evita que la página recargue y rompa la conexión
+    
+    const id = document.getElementById('edit-id').value;
+    const tipo = document.getElementById('edit-tipo').value;
+    
+    // Resolvemos el texto real del Autor
+    const valAutor = document.getElementById('input-edit-autor').value;
+    const autorFinal = valAutor === 'nuevo' ? document.getElementById('input-edit-autor-nuevo').value : valAutor;
+
+    // Resolvemos el texto real del Género
+    const valGenero = document.getElementById('input-edit-genero').value;
+    const generoFinal = valGenero === 'nuevo' ? document.getElementById('input-edit-genero-nuevo').value : valGenero;
+    
+    const datosActualizados = {
+        titulo: document.getElementById('edit-titulo').value,
+        autor: autorFinal,
+        genero: generoFinal,
+        descripcion: document.getElementById('edit-descripcion').value,
+        visibilidad: document.getElementById('edit-visibilidad').value
+    };
+    
+    try {
+        const respuesta = await fetch(`http://localhost:3000/api/editar/${tipo}/${id}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(datosActualizados)
+        });
+        
+        const data = await respuesta.json();
+        alert(data.mensaje); // Mensaje de éxito desde el servidor
+        
+        cerrarModalEditar();
+        recargarBiblioteca(); // Refresca la pantalla sola con los nuevos datos
+        
+    } catch (error) {
+        console.error("Error al editar contenido:", error);
+        alert("Hubo un error al intentar guardar los cambios en la base de datos.");
+    }
 }
 
 // ==========================================
@@ -424,66 +509,59 @@ function cargarLibrosDesdeBD() {
             const contenedor = document.getElementById('main-grid');
             if (!contenedor) return;
             
+            const esInstitucional = document.body.classList.contains('role-umich') || 
+                                    document.body.classList.contains('role-admin') || 
+                                    document.body.classList.contains('role-editor');
+
             libros.forEach(libro => {
+                if (libro.visibilidad === 'privado' && !esInstitucional) return;
+
+                const categoriaReal = libro.nombre_categoria ? libro.nombre_categoria.toLowerCase() : 'libro';
+                const colorBadge = categoriaReal === 'partitura' ? '#f59e0b' : '#3b82f6';
+                const subidoPor = libro.usuario_subida || 'Desconocido';
+                let fechaCard = libro.fecha_subida ? new Date(libro.fecha_subida).toLocaleDateString('es-MX') : 'Desconocida';
+                const candadoIcon = libro.visibilidad === 'privado' ? '🔒' : '';
+
+                const libroLimpio = JSON.stringify(libro).replace(/'/g, "\\'");
+
+                let botonesAdmin = '';
+                if (document.body.classList.contains('role-admin')) {
+                    botonesAdmin = `
+                        <div class="admin-only" style="display:flex; gap:5px; margin-top:10px;">
+                            <button onclick='abrirModalEditar("documento", ${libroLimpio}, event)' class="btn-action btn-edit">✏️ Editar</button>
+                            <button onclick="eliminarDocumento(${libro.id_documento}, event)" class="btn-action btn-delete">🗑 Eliminar</button>
+                        </div>
+                    `;
+                } else if (document.body.classList.contains('role-editor')) {
+                    botonesAdmin = `
+                        <div class="admin-only" style="display:flex; gap:5px; margin-top:10px;">
+                            <button onclick='abrirModalEditar("documento", ${libroLimpio}, event)' class="btn-action btn-edit">✏️ Editar</button>
+                            <button onclick="solicitarBaja('documentos', ${libro.id_documento}, '${libro.titulo}', event)" class="btn-action btn-request">⚠️ Solicitar Baja</button>
+                        </div>
+                    `;
+                }
+
                 const tarjeta = document.createElement('div');
                 tarjeta.className = 'card item-biblioteca';
-                
-                // MAGIA: Detectamos la categoría real (libro o partitura)
-                const categoriaReal = libro.nombre_categoria ? libro.nombre_categoria.toLowerCase() : 'libro';
                 tarjeta.dataset.category = categoriaReal; 
-                
-                // 🔴 NUEVO: Conectamos los filtros reales para que el menú de arriba funcione
                 tarjeta.dataset.genre = libro.genero || 'all';
                 tarjeta.dataset.author = libro.autor || 'all';
 
-                // Definimos el color de la etiqueta (Azul para libro, Naranja para partitura)
-                const colorBadge = categoriaReal === 'partitura' ? '#f59e0b' : '#3b82f6';
-                const textoBadge = libro.nombre_categoria || 'Documento';
-
-                // 🔴 NUEVO: Formateamos la fecha y el usuario
-                const subidoPor = libro.usuario_subida || 'Desconocido';
-                let fechaCard = 'Fecha desconocida';
-
-                if (libro.fecha_subida) {
-                    fechaCard = new Date(libro.fecha_subida).toLocaleDateString('es-MX', {
-                        year: 'numeric', month: '2-digit', day: '2-digit'
-                    });
-                }
-
-                // Reemplazamos las comillas simples que puedan venir en el texto para no romper el HTML
-                const libroLimpio = JSON.stringify(libro).replace(/'/g, "\\'");
-
                 tarjeta.innerHTML = `
-                    <div class="card-img" 
-                         style="background-image: url('${libro.portada_url}'); background-size: cover; background-position: center; cursor: pointer;"
-                         onclick='abrirModalDocumento(${libroLimpio})'>
-                        <span class="badge" style="background-color: ${colorBadge};">${textoBadge}</span>
+                    <div class="card-img" style="background-image: url('${libro.portada_url}');" onclick='abrirModalDocumento(${libroLimpio})'>
+                        <span class="badge" style="background-color: ${colorBadge};">${libro.nombre_categoria || 'Documento'} ${candadoIcon}</span>
                     </div>
                     <div class="card-info">
                         <h3>${libro.titulo}</h3>
                         <p>${libro.autor || 'Autor desconocido'}</p>
-                        
-                        <!-- 🔴 NUEVO: Mostramos quién lo subió (Solo Administradores/Editores) -->
-                        <p class="meta-info admin-only" style="font-size: 0.8rem; color: #777; margin-top: 5px; margin-bottom: 5px;">
-                            Subido por: ${subidoPor}<br>Fecha: ${fechaCard}
-                        </p>
-
-                        <!-- 🔴 NUEVO: Botón de eliminar exclusivo para admin/editores -->
-                        <div class="admin-only" style="margin-top: 10px;">
-                            <button onclick="eliminarDocumento(${libro.id_documento}, event)" style="background: #ef4444; color: white; border: none; padding: 6px 12px; border-radius: 6px; cursor: pointer; width: 100%; font-weight: bold; transition: 0.3s;">
-                                🗑 Eliminar
-                            </button>
-                        </div>
+                        <p class="meta-info admin-only" style="font-size: 0.8rem; color: #777;">Subido por: ${subidoPor}<br>Fecha: ${fechaCard}</p>
+                        ${botonesAdmin}
                     </div>
                 `;
                 contenedor.appendChild(tarjeta);
             });
-
-            // 🔴 NUEVO: Actualizamos los filtros también cuando los libros terminen de cargar
             actualizarFiltros();
-
-        })
-        .catch(error => console.error("Error al cargar libros:", error));
+        });
 }
 
 // ==========================================
@@ -645,6 +723,8 @@ function aplicarSesion(correo, nombre, foto, rolDB, mostrarAlertas = false) {
         document.body.className = 'role-admin'; 
         document.getElementById('nav-edicion').style.display = 'block'; 
         document.getElementById('nav-usuarios').style.display = 'block';
+
+        cargarSolicitudes(); 
         
     } else if (rolDB === 'Editor') {
         if (mostrarAlertas) alert("¡Hola " + nombre + "! Eres Editor.");
@@ -665,6 +745,7 @@ function aplicarSesion(correo, nombre, foto, rolDB, mostrarAlertas = false) {
         document.getElementById('nav-usuarios').style.display = 'none';
     }
 
+    recargarBiblioteca(); // 🔴 Refrescamos las tarjetas con los permisos del nuevo usuario
     showSection('contenido'); 
 }
 
@@ -698,56 +779,55 @@ async function cargarAlbumes() {
     try {
         const respuesta = await fetch('http://localhost:3000/api/albumes');
         const discos = await respuesta.json();
-        
         const contenedor = document.getElementById('main-grid'); 
         if (!contenedor) return;
 
+        const esInstitucional = document.body.classList.contains('role-umich') || 
+                                document.body.classList.contains('role-admin') || 
+                                document.body.classList.contains('role-editor');
+
         discos.forEach(disco => {
+            if (disco.visibilidad === 'privado' && !esInstitucional) return;
+
             const subidoPor = disco.usuario_subida || 'Desconocido';
-            let fechaCard = 'Fecha desconocida';
-            
-            if (disco.fecha_subida) {
-                fechaCard = new Date(disco.fecha_subida).toLocaleDateString('es-MX', {
-                    year: 'numeric', month: '2-digit', day: '2-digit'
-                });
-            }
+            let fechaCard = disco.fecha_subida ? new Date(disco.fecha_subida).toLocaleDateString('es-MX') : 'Desconocida';
+            const candadoIcon = disco.visibilidad === 'privado' ? '🔒' : '';
 
             const discoLimpio = JSON.stringify(disco).replace(/'/g, "\\'");
-
-            const tarjetaHTML = `
-                <div class="card item-biblioteca" data-category="musica" data-genre="${disco.genero || 'all'}" data-author="${disco.autor || 'all'}" onclick='abrirModalAlbum(${discoLimpio})'>
-                    <div class="card-img" style="background-image: url('${disco.portada_url}'); background-size: cover; background-position: center; cursor: pointer;">
-                        <span class="badge" style="background-color: #059669; color: #ffffff; font-weight: bold;">Álbum Completo</span>
+            
+            let botonesAdmin = '';
+            if (document.body.classList.contains('role-admin')) {
+                botonesAdmin = `
+                    <div class="admin-only" style="display:flex; gap:5px; margin-top:10px;">
+                        <button onclick='abrirModalEditar("album", ${discoLimpio}, event)' class="btn-action btn-edit">✏️ Editar</button>
+                        <button onclick="eliminarAlbum(${disco.id_album}, event)" class="btn-action btn-delete">🗑 Eliminar Álbum</button>
                     </div>
-                    <div class="card-info" style="margin-top: 15px;">
-                        <h3 style="margin: 0 0 5px 0;">${disco.titulo}</h3>
-                        <p style="color: var(--text-gray); font-size: 0.85rem; margin: 0;">
-                            ${disco.autor || 'Desconocido'}
-                        </p>
-                        
-                        <!-- Quién lo subió (Admin/Editores) -->
-                        <p class="meta-info admin-only" style="font-size: 0.8rem; color: #777; margin-top: 5px; margin-bottom: 5px;">
-                            Subido por: ${subidoPor}<br>Fecha: ${fechaCard}
-                        </p>
+                `;
+            } else if (document.body.classList.contains('role-editor')) {
+                botonesAdmin = `
+                    <div class="admin-only" style="display:flex; gap:5px; margin-top:10px;">
+                        <button onclick='abrirModalEditar("album", ${discoLimpio}, event)' class="btn-action btn-edit">✏️ Editar</button>
+                        <button onclick="solicitarBaja('albumes', ${disco.id_album}, '${disco.titulo}', event)" class="btn-action btn-request">⚠️ Solicitar Baja</button>
+                    </div>
+                `;
+            }
 
-                        <!-- Botón Eliminar Álbum -->
-                        <div class="admin-only" style="margin-top: 10px;">
-                            <button onclick="eliminarAlbum(${disco.id_album}, event)" style="background: #ef4444; color: white; border: none; padding: 6px 12px; border-radius: 6px; cursor: pointer; width: 100%; font-weight: bold; transition: 0.3s;">
-                                🗑 Eliminar Álbum
-                            </button>
-                        </div>
+            contenedor.innerHTML += `
+                <div class="card item-biblioteca" data-category="musica" data-genre="${disco.genero || 'all'}" data-author="${disco.autor || 'all'}">
+                    <div class="card-img" style="background-image: url('${disco.portada_url}');" onclick='abrirModalAlbum(${discoLimpio})'>
+                        <span class="badge" style="background-color: #059669;">Álbum Completo ${candadoIcon}</span>
+                    </div>
+                    <div class="card-info">
+                        <h3>${disco.titulo}</h3>
+                        <p>${disco.autor || 'Desconocido'}</p>
+                        <p class="meta-info admin-only" style="font-size: 0.8rem; color: #777;">Subido por: ${subidoPor}<br>Fecha: ${fechaCard}</p>
+                        ${botonesAdmin}
                     </div>
                 </div>
             `;
-            contenedor.innerHTML += tarjetaHTML;
         });
-
-        // Actualizamos los filtros globales para que reconozcan los géneros/autores si aplica
         if (typeof actualizarFiltros === 'function') actualizarFiltros();
-
-    } catch (error) {
-        console.error("Error al cargar los discos:", error);
-    }
+    } catch (error) { console.error("Error al cargar discos:", error); }
 }
 
 // ==========================================
@@ -873,7 +953,7 @@ function cerrarSesion() {
     document.getElementById('nav-contenido').style.display = 'none';
     document.getElementById('nav-usuarios').style.display = 'none';
     document.getElementById('foto-perfil').src = "";
-    document.body.className = '';
+    document.body.className = 'role-user'; // 🔴 Volvemos a clase de invitado
 
     // 4. Detenemos cualquier audio
     const audio = document.getElementById('main-audio');
@@ -883,6 +963,7 @@ function cerrarSesion() {
     }
 
     // 5. LO MANDAMOS FORZOSAMENTE A INICIO
+    recargarBiblioteca(); // 🔴 Borramos lo privado de la pantalla
     showSection('inicio');
     alert("Has cerrado sesión. Para ver el contenido debes ingresar nuevamente.");
 }
@@ -973,17 +1054,15 @@ async function descargarAlbumZIP(disco) {
 // ==========================================
 function verificarSesionActiva() {
     const sesionGuardada = localStorage.getItem('acervo_sesion');
-    
     if (sesionGuardada) {
-        // Si encontramos datos en la memoria, lo logueamos silenciosamente
         const usuario = JSON.parse(sesionGuardada);
         aplicarSesion(usuario.correo, usuario.nombre, usuario.foto, usuario.rol, false);
     } else {
-        // Si no hay sesión, cerramos todos los candados y forzamos a Inicio
         document.getElementById('nav-edicion').style.display = 'none';
         document.getElementById('nav-contenido').style.display = 'none';
         document.getElementById('nav-usuarios').style.display = 'none';
-        showSection('inicio');
+        document.body.className = 'role-user'; // 🔴 Forzamos modo invitado
+        recargarBiblioteca(); // 🔴 Cargamos solo el contenido público
     }
 }
 
@@ -1077,6 +1156,19 @@ if (formRoles) {
 }
 
 // ==========================================
+// 17. RECARGA DINÁMICA DE LA BIBLIOTECA
+// ==========================================
+function recargarBiblioteca() {
+    const contenedor = document.getElementById('main-grid');
+    if (contenedor) contenedor.innerHTML = ''; // Limpiamos las tarjetas viejas
+    
+    // Volvemos a consultar la base de datos con los permisos actuales
+    cargarMusicaDesdeBD();
+    cargarLibrosDesdeBD();
+    cargarAlbumes();
+}
+
+// ==========================================
 // REPRODUCIR TRACK ESPECÍFICO DE UN ÁLBUM
 // ==========================================
 function reproducirTrack(urlAudio) {
@@ -1154,7 +1246,20 @@ function actualizarFiltros() {
     const selectFiltroGenero = document.getElementById('filter-genre');
     const selectInputAutor = document.getElementById('input-autor');
     const selectInputGenero = document.getElementById('input-genero');
+    const selectEditAutor = document.getElementById('input-edit-autor');
+    const selectEditGenero = document.getElementById('input-edit-genero');
 
+
+    if (selectEditAutor) {
+        selectEditAutor.innerHTML = '<option value="">Selecciona un autor...</option>';
+        autoresUnicos.forEach(autor => selectEditAutor.innerHTML += `<option value="${autor}">${autor}</option>`);
+        selectEditAutor.innerHTML += `<option value="nuevo" style="color: var(--primary); font-weight: bold;">➕ Agregar nuevo autor...</option>`;
+    }
+    if (selectEditGenero) {
+        selectEditGenero.innerHTML = '<option value="">Selecciona un género...</option>';
+        generosUnicos.forEach(genero => selectEditGenero.innerHTML += `<option value="${genero}">${genero}</option>`);
+        selectEditGenero.innerHTML += `<option value="nuevo" style="color: var(--primary); font-weight: bold;">➕ Agregar nuevo género...</option>`;
+    }
     // 3. Llenamos los filtros superiores de búsqueda
     if (selectFiltroAutor) {
         selectFiltroAutor.innerHTML = '<option value="all">Todos los Autores</option>';
@@ -1178,8 +1283,182 @@ function actualizarFiltros() {
     }
 }
 
-// Arranca al cargar
-cargarMusicaDesdeBD();
-cargarLibrosDesdeBD();
-cargarAlbumes();
+function explorarCategoria(categoria) {
+    showSection('contenido'); // Te lleva a la biblioteca
+    
+    // Simula un clic en el filtro correspondiente
+    const chips = document.querySelectorAll('.filter-chip');
+    chips.forEach(c => c.classList.remove('active'));
+    
+    const chipSeleccionado = document.querySelector(`.filter-chip[data-filter="${categoria}"]`);
+    if (chipSeleccionado) {
+        chipSeleccionado.classList.add('active');
+        applyFilters();
+    }
+}
+
+// ==========================================
+// SOLICITAR BAJA (EDITORES)
+// ==========================================
+async function solicitarBaja(tipo, id, titulo, evento) {
+    evento.stopPropagation(); // Evita que se abra el reproductor
+    
+    // Lanzamos una ventana para pedir el motivo
+    const motivo = prompt(`¿Cuál es el motivo para solicitar la eliminación de:\n"${titulo}"?`);
+    
+    if (!motivo) return; // Si cancela o lo deja vacío, no hacemos nada
+    
+    // Obtenemos quién lo está solicitando
+    const sesionActual = JSON.parse(localStorage.getItem('acervo_sesion'));
+    const usuarioSolicita = sesionActual ? sesionActual.correo : 'Editor Desconocido';
+
+    try {
+        const respuesta = await fetch('http://localhost:3000/api/solicitar-eliminacion', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                tipo_contenido: tipo,
+                id_contenido: id,
+                titulo_contenido: titulo,
+                motivo: motivo,
+                usuario_solicita: usuarioSolicita
+            })
+        });
+        
+        const data = await respuesta.json();
+        alert(data.mensaje); // Le avisamos al editor que se envió el reporte
+    } catch (error) {
+        console.error("Error al solicitar baja:", error);
+        alert("Hubo un error al enviar la solicitud.");
+    }
+}
+
+// ==========================================
+// LÓGICA DEL PANEL DE EDICIÓN FLOTANTE
+// ==========================================
+function abrirModalEditar(tipo, objeto, evento) {
+    evento.stopPropagation(); 
+    
+    document.getElementById('edit-tipo').value = tipo;
+    
+    if (tipo === 'documento') document.getElementById('edit-id').value = objeto.id_documento;
+    else if (tipo === 'album') document.getElementById('edit-id').value = objeto.id_album;
+    else document.getElementById('edit-id').value = objeto.id_cancion;
+    
+    document.getElementById('edit-titulo').value = objeto.titulo || '';
+    document.getElementById('edit-descripcion').value = objeto.descripcion || '';
+    document.getElementById('edit-visibilidad').value = objeto.visibilidad || 'publico';
+    
+    // Asignar el select de AUTOR
+    const selectAutor = document.getElementById('input-edit-autor');
+    if (selectAutor) {
+        const opciones = Array.from(selectAutor.options).map(opt => opt.value);
+        if (opciones.includes(objeto.autor)) {
+            selectAutor.value = objeto.autor;
+        } else {
+            selectAutor.value = 'nuevo';
+            document.getElementById('input-edit-autor-nuevo').value = objeto.autor || '';
+        }
+        verificarNuevo('edit-autor'); // Activa/Desactiva la caja de texto
+    }
+
+    // Asignar el select de GÉNERO
+    const selectGenero = document.getElementById('input-edit-genero');
+    if (selectGenero) {
+        const opciones = Array.from(selectGenero.options).map(opt => opt.value);
+        if (opciones.includes(objeto.genero)) {
+            selectGenero.value = objeto.genero;
+        } else {
+            selectGenero.value = 'nuevo';
+            document.getElementById('input-edit-genero-nuevo').value = objeto.genero || '';
+        }
+        verificarNuevo('edit-genero'); // Activa/Desactiva la caja de texto
+    }
+    
+    document.getElementById('modal-edicion').style.display = 'block';
+}
+
+function cerrarModalEditar() {
+    document.getElementById('modal-edicion').style.display = 'none';
+}
+
+// ==========================================
+// 18. BANDEJA DE SOLICITUDES (SOLO ADMIN)
+// ==========================================
+function cargarSolicitudes() {
+    fetch('http://localhost:3000/api/solicitudes')
+        .then(res => res.json())
+        .then(solicitudes => {
+            const contenedor = document.getElementById('lista-solicitudes');
+            if (!contenedor) return;
+
+            if (solicitudes.length === 0) {
+                contenedor.innerHTML = '<p style="color: var(--primary); font-weight: bold;">✅ No hay solicitudes pendientes. ¡Todo al día!</p>';
+                return;
+            }
+
+            contenedor.innerHTML = '';
+            solicitudes.forEach(sol => {
+                const fecha = new Date(sol.fecha_solicitud).toLocaleDateString('es-MX', { year: 'numeric', month: 'short', day: 'numeric' });
+                
+                contenedor.innerHTML += `
+                    <div style="background: #09090b; padding: 20px; border-radius: 8px; border: 1px solid #3f3f46; border-left: 4px solid #ef4444;">
+                        <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 10px;">
+                            <div>
+                                <h3 style="margin: 0; color: #ef4444; font-size: 1.1rem;">⚠️ Eliminar ${sol.tipo_contenido.toUpperCase()}</h3>
+                                <h4 style="margin: 5px 0 10px 0; color: white;">${sol.titulo_contenido}</h4>
+                            </div>
+                            <span style="font-size: 0.8rem; color: #777;">${fecha}</span>
+                        </div>
+                        <p style="font-size: 0.9rem; margin-bottom: 5px; color: #d4d4d8;"><strong>Motivo:</strong> "${sol.motivo}"</p>
+                        <p style="font-size: 0.8rem; color: #a1a1aa; margin-bottom: 15px;">Solicitado por: <strong>${sol.usuario_solicita}</strong></p>
+                        
+                        <div style="display: flex; gap: 10px;">
+                            <button onclick="aprobarSolicitud(${sol.id_solicitud}, '${sol.tipo_contenido}', ${sol.id_contenido})" style="background: #ef4444; color: white; border: none; padding: 10px 15px; border-radius: 6px; cursor: pointer; font-weight: bold; flex: 1; transition: 0.3s;" onmouseover="this.style.background='#dc2626'" onmouseout="this.style.background='#ef4444'">✅ Aprobar y Borrar Archivo</button>
+                            <button onclick="rechazarSolicitud(${sol.id_solicitud})" style="background: #3f3f46; color: white; border: none; padding: 10px 15px; border-radius: 6px; cursor: pointer; font-weight: bold; flex: 1; transition: 0.3s;" onmouseover="this.style.background='#52525b'" onmouseout="this.style.background='#3f3f46'">❌ Rechazar Petición</button>
+                        </div>
+                    </div>
+                `;
+            });
+        })
+        .catch(err => console.error("Error al cargar solicitudes:", err));
+}
+
+async function aprobarSolicitud(idSolicitud, tipo, idContenido) {
+    const confirmar = confirm("¿Estás seguro de APROBAR esta baja? El archivo se eliminará definitivamente del Acervo.");
+    if (!confirmar) return;
+
+    try {
+        // 1. Ejecutamos la ruta de eliminación original que ya tenías programada
+        await fetch(`http://localhost:3000/api/${tipo}/${idContenido}`, { method: 'DELETE' });
+
+        // 2. Borramos el reporte de la bandeja
+        await fetch(`http://localhost:3000/api/solicitudes/${idSolicitud}`, { method: 'DELETE' });
+
+        alert("Contenido eliminado exitosamente. La bandeja se ha actualizado.");
+        cargarSolicitudes(); // Recarga la bandeja
+        recargarBiblioteca(); // Actualiza el catálogo público para que ya no aparezca
+
+    } catch (error) {
+        console.error("Error:", error);
+        alert("Hubo un problema al aprobar la solicitud y borrar el archivo.");
+    }
+}
+
+async function rechazarSolicitud(idSolicitud) {
+    const confirmar = confirm("¿Deseas RECHAZAR esta petición? El archivo seguirá publicado.");
+    if (!confirmar) return;
+
+    try {
+        // Solo borramos el reporte de la bandeja, el archivo se queda intacto
+        await fetch(`http://localhost:3000/api/solicitudes/${idSolicitud}`, { method: 'DELETE' });
+        
+        cargarSolicitudes(); // Recarga la bandeja
+    } catch (error) {
+        console.error("Error:", error);
+        alert("Hubo un problema al rechazar la solicitud.");
+    }
+}
+
+
 verificarSesionActiva(); // <-- Dispara la comprobación de memoria

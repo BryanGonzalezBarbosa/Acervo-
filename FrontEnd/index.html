@@ -21,7 +21,7 @@
         <li id="nav-contenido" style="display: none;"><a href="#" onclick="showSection('contenido')">Contenido</a></li>
         <li id="nav-edicion" style="display: none;"><a href="#" onclick="showSection('edicion')">Edición</a></li>
         <!-- NUEVO: Botón de Roles (Oculto por defecto) -->
-        <li id="nav-usuarios" style="display: none;"><a href="#" onclick="showSection('usuarios')">Roles</a></li>
+        <li id="nav-usuarios" style="display: none;"><a href="#" onclick="showSection('usuarios')">Gestiones</a></li>
 
         <!-- ========================================== -->
         <!-- CONTENEDOR DE AUTENTICACIÓN (LOGIN / PERFIL) -->
@@ -53,9 +53,26 @@
         <!-- SECCIÓN: INICIO -->
         <section id="inicio" class="content-section">
             <div class="hero">
-                <h1>Preservando la música Purépecha</h1>
-                <p>Un espacio dedicado a la salvaguarda de partituras, audios y textos literarios de nuestra cultura.</p>
-                <button class="btn-primary" onclick="intentarExplorar()">Explorar Biblioteca</button>
+                <h1>Preservando la música y cultura Purépecha</h1>
+                <p>Un espacio dedicado a la salvaguarda de nuestras raíces. Explora partituras, audios y textos literarios que mantienen viva la herencia de nuestras comunidades.</p>
+                
+                <div class="hero-cards">
+                    <div class="hero-card" onclick="explorarCategoria('musica')">
+                        <div class="icon">🎵</div>
+                        <h3>Música</h3>
+                        <p>Sencillos y álbumes tradicionales</p>
+                    </div>
+                    <div class="hero-card" onclick="explorarCategoria('libro')">
+                        <div class="icon">📚</div>
+                        <h3>Libros</h3>
+                        <p>Textos literarios e históricos</p>
+                    </div>
+                    <div class="hero-card" onclick="explorarCategoria('partitura')">
+                        <div class="icon">🎼</div>
+                        <h3>Partituras</h3>
+                        <p>Documentos musicales originales</p>
+                    </div>
+                </div>
             </div>
         </section>
 
@@ -154,6 +171,14 @@
                             <div class="input-group">
                                 <label>Título del Material</label>
                                 <input type="text" id="input-titulo" placeholder="Ej: Pirekua de la Sierra" required>
+                            </div>
+
+                            <div class="input-group">
+                                <label>Visibilidad del Contenido</label>
+                                <select id="input-visibilidad" class="select-premium" required>
+                                    <option value="publico">🌎 Público (Cualquiera puede ver la descripción/previa)</option>
+                                    <option value="privado">🔒 Privado (Solo institucional @umich.mx o Admins)</option>
+                                </select>
                             </div>
 
                             <!-- Selector de Autor -->
@@ -256,6 +281,19 @@
                     </div>
                 </form>
             </div>
+
+            <!-- 🔴 NUEVO: BANDEJA DE SOLICITUDES -->
+            <div class="admin-panel super-admin-only" style="margin-top: 30px;">
+                <header class="admin-header">
+                    <h2>Bandeja de Solicitudes de Baja</h2>
+                    <p>Peticiones pendientes de los editores para eliminar contenido del Acervo.</p>
+                </header>
+                
+                <!-- Aquí JavaScript dibujará las peticiones -->
+                <div id="lista-solicitudes" style="display: grid; gap: 15px; margin-top: 20px;">
+                    <p style="color: var(--text-gray);">Cargando solicitudes...</p>
+                </div>
+            </div>
         </section>
 
         <!-- SECCIÓN: LOGIN / REGISTRO -->
@@ -317,5 +355,56 @@
         </div>
     </div>
 
+    <!-- 🔴 NUEVO: MODAL DE EDICIÓN -->
+    <div id="modal-edicion" class="modal" style="display: none; position: fixed; z-index: 2000; left: 0; top: 0; width: 100%; height: 100%; overflow: auto; background-color: rgba(0,0,0,0.8);">
+        <div class="modal-content" style="background-color: #18181b; margin: 5% auto; padding: 25px; border: 1px solid #27272a; width: 90%; max-width: 500px; border-radius: 12px; color: white;">
+            <span onclick="cerrarModalEditar()" style="color: #aaa; float: right; font-size: 28px; font-weight: bold; cursor: pointer;">&times;</span>
+            
+            <h2 style="color: #3b82f6; margin-top: 0; margin-bottom: 20px;">Editar Contenido</h2>
+            
+            <form id="form-edicion" class="upload-form" style="padding: 0; border: none; background: transparent;" onsubmit="guardarEdicion(event)">
+                <!-- Campos invisibles para saber qué estamos editando -->
+                <input type="hidden" id="edit-id">
+                <input type="hidden" id="edit-tipo">
+                
+                <div class="input-group">
+                    <label>Título</label>
+                    <input type="text" id="edit-titulo" required>
+                </div>
+                
+                <div class="input-group">
+                    <label>Autor / Intérprete</label>
+                    <select id="input-edit-autor" class="select-premium" required onchange="verificarNuevo('edit-autor')">
+                        <option value="">Selecciona un autor...</option>
+                    </select>
+                    <input type="text" id="input-edit-autor-nuevo" placeholder="Escribe el nombre del nuevo autor" style="display:none; margin-top:10px;">
+                </div>
+                
+                <div class="input-group">
+                    <label>Género / Categoría</label>
+                    <select id="input-edit-genero" class="select-premium" required onchange="verificarNuevo('edit-genero')">
+                        <option value="">Selecciona un género...</option>
+                    </select>
+                    <input type="text" id="input-edit-genero-nuevo" placeholder="Escribe el nuevo género" style="display:none; margin-top:10px;">
+                </div>
+                
+                <div class="input-group">
+                    <label>Descripción</label>
+                    <textarea id="edit-descripcion" rows="4"></textarea>
+                </div>
+
+                <div class="input-group">
+                    <label>Visibilidad</label>
+                    <select id="edit-visibilidad" class="select-premium" required>
+                        <option value="publico">🌎 Público (Todos lo ven)</option>
+                        <option value="privado">🔒 Privado (Solo @umich.mx o Admin)</option>
+                    </select>
+                </div>
+                
+                <button type="submit" class="btn-primary" style="width: 100%; margin-top: 15px; background: #3b82f6;">Guardar Cambios</button>
+            </form>
+        </div>
+    </div>
+    
 </body>
 </html>

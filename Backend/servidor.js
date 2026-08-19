@@ -39,7 +39,7 @@ conexion.connect((error) => {
 app.get('/api/canciones', (req, res) => {
     // Le agregamos el WHERE para que SOLO traiga los que son sencillos
     const query = `
-        SELECT c.id_cancion, c.titulo, c.duracion, c.genero, c.archivo_url, c.autor, c.descripcion, c.usuario_subida, c.fecha_subida, a.portada_url
+        SELECT c.id_cancion, c.titulo, c.duracion, c.genero, c.archivo_url, c.autor, c.descripcion, c.usuario_subida, c.fecha_subida, c.visibilidad, a.portada_url
         FROM canciones c
         JOIN albumes a ON c.id_album = a.id_album
         WHERE a.titulo LIKE '%(Sencillo)%'
@@ -62,8 +62,7 @@ app.post('/api/subir-cancion', upload.fields([
     { name: 'archivo_audio', maxCount: 1 },
     { name: 'imagen_portada', maxCount: 1 }
 ]), (req, res) => {
-    // 🔴 NUEVO: Capturamos usuario_subida
-    const { titulo, genero, autor, descripcion, usuario_subida, tipo_contenido } = req.body;
+    const { titulo, genero, autor, descripcion, usuario_subida, tipo_contenido, visibilidad } = req.body; // 🔴 Agregado
 
     if (!req.files['archivo_audio']) return res.status(400).json({ mensaje: '¡Falta el audio!' });
     
@@ -74,17 +73,16 @@ app.post('/api/subir-cancion', upload.fields([
     }
 
     const nombreAlbum = titulo + " (Sencillo)";
-    const queryAlbum = 'INSERT INTO albumes (titulo, anio_grabacion, portada_url) VALUES (?, ?, ?)';
+    const queryAlbum = 'INSERT INTO albumes (titulo, anio_grabacion, portada_url, visibilidad) VALUES (?, ?, ?, ?)';
     const anioActual = new Date().getFullYear();
     
-    conexion.query(queryAlbum, [nombreAlbum, anioActual, urlPortada], (err, resultadoAlbum) => {
+    conexion.query(queryAlbum, [nombreAlbum, anioActual, urlPortada, visibilidad || 'publico'], (err, resultadoAlbum) => {
         if (err) return res.status(500).json({ mensaje: 'Error al crear el álbum' });
         
         const nuevoIdAlbum = resultadoAlbum.insertId;
-        // 🔴 NUEVO: Agregamos usuario_subida al INSERT
-        const queryCancion = 'INSERT INTO canciones (titulo, duracion, genero, archivo_url, id_album, autor, descripcion, usuario_subida, tipo_contenido) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)';
+        const queryCancion = 'INSERT INTO canciones (titulo, duracion, genero, archivo_url, id_album, autor, descripcion, usuario_subida, tipo_contenido, visibilidad) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)';
         
-        conexion.query(queryCancion, [titulo, '00:00', genero, urlAudio, nuevoIdAlbum, autor || 'Desconocido', descripcion || 'Sin descripción', usuario_subida || 'Desconocido', tipo_contenido || 'sencillo'], (error) => {
+        conexion.query(queryCancion, [titulo, '00:00', genero, urlAudio, nuevoIdAlbum, autor || 'Desconocido', descripcion || 'Sin descripción', usuario_subida || 'Desconocido', tipo_contenido || 'sencillo', visibilidad || 'publico'], (error) => {
             if (error) return res.status(500).json({ mensaje: 'Error al guardar la canción' });
             res.json({ mensaje: '¡Canción guardada joya en el Acervo!' });
         });
@@ -98,54 +96,32 @@ app.post('/api/subir-libro', upload.fields([
     { name: 'archivo_documento', maxCount: 1 },
     { name: 'imagen_portada', maxCount: 1 } 
 ]), (req, res) => {
-    // 🔴 CAMBIO 1: Capturamos 'tipo_contenido'
-    const { titulo, tipo_contenido, autor, descripcion, genero, usuario_subida } = req.body;
+    const { titulo, tipo_contenido, autor, descripcion, genero, usuario_subida, visibilidad } = req.body; // 🔴 Agregado
     
     if (!req.files['archivo_documento']) return res.status(400).json({ mensaje: '¡Falta el PDF!' });
-    
-    // 1. Armamos la ruta del PDF
     const urlPdf = 'http://localhost:3000/uploads/' + req.files['archivo_documento'][0].filename;
-
-    // 2. Armamos la ruta de la Portada
     let urlPortada = 'https://placehold.co/400x400/3b82f6/ffffff?text=Libro+Sin+Portada';
-    if (req.files['imagen_portada']) {
-        urlPortada = 'http://localhost:3000/uploads/' + req.files['imagen_portada'][0].filename;
-    }
+    if (req.files['imagen_portada']) urlPortada = 'http://localhost:3000/uploads/' + req.files['imagen_portada'][0].filename;
 
-    // 🔴 CAMBIO 2: Lógica para saber si es 1 (Libro) o 2 (Partitura)
-    let idCategoria = 1; 
-    if (tipo_contenido === 'partitura') {
-        idCategoria = 2; 
-    }
-
+    let idCategoria = tipo_contenido === 'partitura' ? 2 : 1; 
     const anioActual = new Date().getFullYear();
 
-    // 3. AHORA SÍ: Insertamos todo usando nuestra variable 'idCategoria'
-    const queryDocumento = 'INSERT INTO documentos (titulo, anio_publicacion, archivo_url, portada_url, id_categoria, autor, descripcion, genero, usuario_subida) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)';
-    conexion.query(queryDocumento, [titulo, anioActual, urlPdf, urlPortada, idCategoria, autor || 'Desconocido', descripcion || 'Sin descripción', genero || 'Sin categoría', usuario_subida || 'Desconocido'], (error) => {
-        if (error) {
-            console.error(error);
-            return res.status(500).json({ mensaje: 'Error al guardar el documento' });
-        }
+    const queryDocumento = 'INSERT INTO documentos (titulo, anio_publicacion, archivo_url, portada_url, id_categoria, autor, descripcion, genero, usuario_subida, visibilidad) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)';
+    conexion.query(queryDocumento, [titulo, anioActual, urlPdf, urlPortada, idCategoria, autor || 'Desconocido', descripcion || 'Sin descripción', genero || 'Sin categoría', usuario_subida || 'Desconocido', visibilidad || 'publico'], (error) => {
+        if (error) return res.status(500).json({ mensaje: 'Error al guardar el documento' });
         res.json({ mensaje: '¡Documento guardado con su portada en el Acervo!' });
     });
 });
 
 app.get('/api/libros', (req, res) => {
-    // 🔴 NUEVO: Hacemos JOIN para traer si es 'Libro' o 'Partitura'
     const query = `
-        SELECT d.id_documento, d.titulo, d.anio_publicacion, d.archivo_url, d.portada_url, c.nombre_categoria, d.autor, d.descripcion, d.genero, d.usuario_subida, d.fecha_subida 
+        SELECT d.id_documento, d.titulo, d.anio_publicacion, d.archivo_url, d.portada_url, c.nombre_categoria, d.autor, d.descripcion, d.genero, d.usuario_subida, d.fecha_subida, d.visibilidad 
         FROM documentos d
         LEFT JOIN categorias_documento c ON d.id_categoria = c.id_categoria
     `;
-    
     conexion.query(query, (error, resultados) => {
-        if (error) {
-            console.error("Error jalando libros:", error);
-            res.status(500).send('Error al obtener los libros');
-        } else {
-            res.json(resultados); 
-        }
+        if (error) return res.status(500).send('Error al obtener los libros');
+        res.json(resultados); 
     });
 });
 
@@ -216,42 +192,21 @@ app.post('/api/subir-album', upload.fields([
 // RUTA 5: MOSTRAR DISCOS COMPLETOS (GET)
 // ==========================================
 app.get('/api/albumes', (req, res) => {
-    // 1. Buscamos los álbumes reales (ignoramos los que dicen "(Sencillo)")
-    const queryAlbumes = "SELECT id_album, titulo, anio_grabacion, portada_url, usuario_subida, fecha_subida, autor, genero, descripcion FROM albumes WHERE titulo NOT LIKE '%(Sencillo)%'";
+    const queryAlbumes = "SELECT id_album, titulo, anio_grabacion, portada_url, usuario_subida, fecha_subida, autor, genero, descripcion, visibilidad FROM albumes WHERE titulo NOT LIKE '%(Sencillo)%'";
     
     conexion.query(queryAlbumes, (err, albumes) => {
-        if (err) {
-            console.error("Error jalando álbumes:", err);
-            return res.status(500).json({ mensaje: 'Error al obtener los discos' });
-        }
+        if (err) return res.status(500).json({ mensaje: 'Error al obtener los discos' });
         
-        // 2. Buscamos TODAS las canciones
         const queryCanciones = 'SELECT id_cancion, titulo, duracion, archivo_url, id_album FROM canciones WHERE id_album IS NOT NULL';
-        
         conexion.query(queryCanciones, (error, canciones) => {
-            if (error) {
-                console.error("Error jalando canciones de álbumes:", error);
-                return res.status(500).json({ mensaje: 'Error al obtener los tracks' });
-            }
+            if (error) return res.status(500).json({ mensaje: 'Error al obtener los tracks' });
             
-            // 3. Magia de JavaScript: Empacamos cada canción dentro de su respectivo disco
             const discosArmados = albumes.map(disco => {
                 return {
-                    id_album: disco.id_album,
-                    titulo: disco.titulo,
-                    anio_grabacion: disco.anio_grabacion,
-                    portada_url: disco.portada_url,
-                    descripcion: disco.descripcion, // 🔴 NUEVO
-                    usuario_subida: disco.usuario_subida, // 🔴 NUEVO
-                    fecha_subida: disco.fecha_subida,     // 🔴 NUEVO
-                    autor: disco.autor,     // 🔴 Incluido
-                    genero: disco.genero,   // 🔴 Incluido
-                    // Filtramos solo las canciones que le pertenecen a este disco en específico
+                    ...disco,
                     tracks: canciones.filter(cancion => cancion.id_album === disco.id_album)
                 };
             });
-            
-            // 4. Se lo mandamos al Frontend ya empaquetadito y listo para usar
             res.json(discosArmados);
         });
     });
@@ -390,6 +345,77 @@ app.get('/api/historial', (req, res) => {
     conexion.query(query, (err, resultados) => {
         if (err) return res.status(500).json({ error: 'Error al consultar el historial' });
         res.json(resultados);
+    });
+});
+
+// ==========================================
+// RUTA: EDITAR METADATOS DEL CONTENIDO (PUT)
+// ==========================================
+app.put('/api/editar/:tipo/:id', (req, res) => {
+    const { tipo, id } = req.params;
+    const { titulo, autor, genero, descripcion, visibilidad } = req.body;
+    
+    let tabla = '';
+    let idCampo = '';
+
+    // Descubrimos qué tabla actualizar según el tipo
+    if (tipo === 'sencillo') {
+        tabla = 'canciones';
+        idCampo = 'id_cancion';
+    } else if (tipo === 'album') {
+        tabla = 'albumes';
+        idCampo = 'id_album';
+    } else if (tipo === 'documento') {
+        tabla = 'documentos';
+        idCampo = 'id_documento';
+    } else {
+        return res.status(400).json({ mensaje: 'Tipo de contenido no válido' });
+    }
+
+    const query = `UPDATE ${tabla} SET titulo = ?, autor = ?, genero = ?, descripcion = ?, visibilidad = ? WHERE ${idCampo} = ?`;
+    
+    conexion.query(query, [titulo, autor, genero, descripcion, visibilidad, id], (err, resultado) => {
+        if (err) {
+            console.error("Error al actualizar la base de datos:", err);
+            return res.status(500).json({ mensaje: 'Error al intentar guardar los cambios.' });
+        }
+        res.json({ mensaje: '¡Información actualizada exitosamente!' });
+    });
+});
+
+// ==========================================
+// RUTA: SOLICITAR ELIMINACIÓN (SOLO EDITORES)
+// ==========================================
+app.post('/api/solicitar-eliminacion', (req, res) => {
+    const { tipo_contenido, id_contenido, titulo_contenido, motivo, usuario_solicita } = req.body;
+    
+    const query = 'INSERT INTO solicitudes_eliminacion (tipo_contenido, id_contenido, titulo_contenido, motivo, usuario_solicita) VALUES (?, ?, ?, ?, ?)';
+    conexion.query(query, [tipo_contenido, id_contenido, titulo_contenido, motivo, usuario_solicita], (err) => {
+        if (err) return res.status(500).json({ mensaje: 'Error al enviar la solicitud al administrador.' });
+        res.json({ mensaje: 'Solicitud de eliminación enviada exitosamente a los administradores.' });
+    });
+});
+
+// ==========================================
+// RUTA: OBTENER SOLICITUDES DE BAJA (GET)
+// ==========================================
+app.get('/api/solicitudes', (req, res) => {
+    const query = 'SELECT * FROM solicitudes_eliminacion ORDER BY fecha_solicitud DESC';
+    conexion.query(query, (err, resultados) => {
+        if (err) return res.status(500).json({ error: 'Error al obtener solicitudes' });
+        res.json(resultados);
+    });
+});
+
+// ==========================================
+// RUTA: BORRAR SOLICITUD DE LA BANDEJA (DELETE)
+// ==========================================
+app.delete('/api/solicitudes/:id', (req, res) => {
+    const idSolicitud = req.params.id;
+    const query = 'DELETE FROM solicitudes_eliminacion WHERE id_solicitud = ?';
+    conexion.query(query, [idSolicitud], (err) => {
+        if (err) return res.status(500).json({ mensaje: 'Error al limpiar la bandeja.' });
+        res.json({ mensaje: 'Solicitud procesada y retirada de la bandeja.' });
     });
 });
 
