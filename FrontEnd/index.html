@@ -294,6 +294,25 @@
                     <p style="color: var(--text-gray);">Cargando solicitudes...</p>
                 </div>
             </div>
+
+            <!-- BANDEJA: CONTENIDO PENDIENTE DE EDITORES -->
+            <div class="admin-panel super-admin-only" style="margin-top: 30px;">
+                <header class="admin-header">
+                    <h2>Auditoría de Editores (Pendientes)</h2>
+                    <p>Contenido subido por editores que requiere tu aprobación para ser público.</p>
+                </header>
+                <div id="lista-pendientes" style="display: grid; gap: 15px; margin-top: 20px;"></div>
+            </div>
+
+            <!-- BANDEJA: SOLICITUDES DE ACCESO DE USUARIOS -->
+            <div class="admin-panel super-admin-only" style="margin-top: 30px;">
+                <header class="admin-header">
+                    <h2>Solicitudes de Acceso Privado</h2>
+                    <p>Usuarios comunes solicitando acceso completo a contenido restringido.</p>
+                </header>
+                <div id="lista-accesos" style="display: grid; gap: 15px; margin-top: 20px;"></div>
+            </div>
+
         </section>
 
         <!-- SECCIÓN: LOGIN / REGISTRO -->
@@ -391,6 +410,13 @@
                 <div class="input-group">
                     <label>Descripción</label>
                     <textarea id="edit-descripcion" rows="4"></textarea>
+                </div>
+
+                <!-- 🔴 NUEVO CAMPO DE ARCHIVO (Opcional) -->
+                <div class="input-group" id="caja-edit-archivo">
+                    <label>Reemplazar Archivo (Audio o PDF)</label>
+                    <input type="file" id="edit-archivo" class="file-input" accept="audio/*,.pdf">
+                    <small style="color: #a1a1aa; font-size: 0.8rem; display: block; margin-top: 5px;">Deja este campo vacío si no deseas cambiar el archivo original.</small>
                 </div>
 
                 <div class="input-group">

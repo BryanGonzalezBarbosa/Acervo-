@@ -53,43 +53,50 @@ if(authorSelect) authorSelect.addEventListener('change', applyFilters);
 /**
  * 3. LÓGICA DEL MODAL (VENTANA DE DETALLE)
  */
-function openDetail(titulo, autor, genero, tipo, desc, url_archivo, url_portada) { // <-- Agrega url_portada
+function openDetail(titulo, autor, genero, tipo, desc, url_archivo, url_portada, id_contenido) { 
     const modal = document.getElementById('modal-detalle');
     
-    // Verificamos permisos
-    const isRegistered = document.body.classList.contains('role-admin') || 
-                         document.body.classList.contains('role-editor') ||
-                         document.body.classList.contains('role-umich');
+    // Evaluamos permisos
+    const sesion = JSON.parse(localStorage.getItem('acervo_sesion'));
+    const isGuest = !sesion;
+    const esInstitucional = document.body.classList.contains('role-admin') || 
+                            document.body.classList.contains('role-editor') ||
+                            document.body.classList.contains('role-umich');
+
+    const misAccesos = JSON.parse(localStorage.getItem('acervo_accesos')) || [];
+    const tieneAccesoEspecial = misAccesos.some(a => a.id_contenido === id_contenido && a.tipo_contenido === tipo); 
+    const tieneAccesoTotal = esInstitucional || tieneAccesoEspecial;
 
     // Llenamos los textos
     document.getElementById('modal-titulo').innerText = titulo;
     document.getElementById('modal-subtitulo').innerText = `${autor} • ${genero}`;
     document.getElementById('modal-descripcion').innerText = desc;
     
-    // 🔴 NUEVO: Llenamos la imagen
     const modalImg = document.getElementById('modal-img');
-    if (modalImg && url_portada) {
-        modalImg.style.backgroundImage = `url('${url_portada}')`;
-    }
+    if (modalImg && url_portada) modalImg.style.backgroundImage = `url('${url_portada}')`;
+    
     const previewTag = document.getElementById('preview-tag');
-    const btnFull = document.getElementById('btn-full-play');
+    let btnFull = document.getElementById('btn-full-play');
     let btnDownload = document.getElementById('btn-download');
 
-    // Clonamos el botón de descarga para limpiar funciones anteriores (como la del ZIP)
     if (btnDownload) {
         const nuevoBoton = btnDownload.cloneNode(true);
         btnDownload.parentNode.replaceChild(nuevoBoton, btnDownload);
-        btnDownload = nuevoBoton; // Actualizamos nuestra variable al nuevo botón limpio
+        btnDownload = nuevoBoton; 
+    }
+    if (btnFull) {
+        const nuevoBtnF = btnFull.cloneNode(true);
+        btnFull.parentNode.replaceChild(nuevoBtnF, btnFull);
+        btnFull = nuevoBtnF; 
     }
 
-    if (isRegistered) {
+    if (tieneAccesoTotal) {
         if(previewTag) {
             previewTag.innerHTML = "Acceso Completo habilitado";
             previewTag.style.color = "#10b981"; 
         }
         if(btnFull) btnFull.style.display = "none";
         
-        // Configuramos la descarga individual para el sencillo
         if(btnDownload) {
             btnDownload.style.display = "inline-block";
             btnDownload.innerHTML = "Descargar MP3";
@@ -100,37 +107,42 @@ function openDetail(titulo, autor, genero, tipo, desc, url_archivo, url_portada)
             previewTag.innerHTML = "Modo Prueba: <strong>30 segundos disponibles</strong>";
             previewTag.style.color = "#ef4444"; 
         }
+        if(btnDownload) btnDownload.style.display = "none";
 
-        // 🔴 LA SOLUCIÓN: Limpiamos y reasignamos el botón de la música
         if(btnFull) {
             btnFull.style.display = "inline-block";
-            btnFull.innerHTML = "🔒 Solicitar Acceso Completo"; // Frase global
-            
-            // Hacemos que el botón en la música también abra tu ventana de contacto
-            btnFull.onclick = () => abrirModalContacto(); 
+            btnFull.innerHTML = isGuest ? "🔒 Inicia sesión para solicitar acceso" : "🙋‍♂️ Solicitar Acceso al Archivo"; 
+            btnFull.onclick = isGuest ? () => showSection('login') : () => solicitarAccesoUsuario(tipo, id_contenido, titulo); 
         }
-        
-        if(btnDownload) btnDownload.style.display = "none";
     }
 
     modal.style.display = "block";
 }
 
-// Función unificada que recibe el objeto completo
 function reproducircancion(cancion) {
+    // 🔴 1. Verificamos si tiene acceso especial a esta canción
+    const misAccesos = JSON.parse(localStorage.getItem('acervo_accesos')) || [];
+    const tieneAccesoEspecial = misAccesos.some(a => a.id_contenido === cancion.id_cancion && a.tipo_contenido === 'sencillo'); 
+    
+    // 🔴 2. Se lo pegamos al reproductor como un atributo
+    const reproductor = document.getElementById('main-audio');
+    if (reproductor) {
+        reproductor.dataset.accesoLibre = tieneAccesoEspecial ? 'true' : 'false';
+    }
+
     openDetail(
         cancion.titulo, 
         cancion.autor || 'Autor desconocido', 
         cancion.genero, 
-        'musica', 
+        'sencillo',
         cancion.descripcion || 'Sin descripción', 
         cancion.archivo_url, 
-        cancion.portada_url // <-- Pasamos la imagen
+        cancion.portada_url,
+        cancion.id_cancion
     );
     
-    const reproductor = document.getElementById('main-audio');
     if (reproductor) {
-        reproductor.style.display = "block"; // 🔴 LO VOLVEMOS A MOSTRAR
+        reproductor.style.display = "block"; 
         reproductor.src = cancion.archivo_url;
         reproductor.play(); 
     }
@@ -248,6 +260,8 @@ if (formCarga) {
         const correoUsuario = sesionActual ? sesionActual.correo : 'Usuario Desconocido';
         const selectVisibilidad = document.getElementById('input-visibilidad');
         const visibilidadFinal = selectVisibilidad ? selectVisibilidad.value : 'publico';
+        const esAdmin = document.body.classList.contains('role-admin');
+        const estadoSubida = esAdmin ? 'aprobado' : 'pendiente'; // Admin aprueba directo, editor no.
 
         // ---------------------------------------------------------
         // RUTA A: LIBROS Y PARTITURAS
@@ -267,6 +281,7 @@ if (formCarga) {
             formData.append('usuario_subida', correoUsuario);
             formData.append('archivo_documento', archivoDocumento);
             formData.append('visibilidad', visibilidadFinal);
+            formData.append('estado', estadoSubida); // 🔴 SE AGREGA ESTO
             if (portada) formData.append('imagen_portada', portada);
 
             try {
@@ -298,6 +313,7 @@ if (formCarga) {
             formData.append('autor', autorFinal); // <-- NUEVO
             formData.append('descripcion', inputDesc); // <-- NUEVO
             formData.append('visibilidad', visibilidadFinal);
+            formData.append('estado', estadoSubida); // 🔴 SE AGREGA ESTO
             if (portada) formData.append('imagen_portada', portada);
 
             try {
@@ -323,6 +339,7 @@ if (formCarga) {
             formData.append('autor', autorFinal);     // Autor del álbum
             formData.append('descripcion', inputDesc); // Descripción
             formData.append('visibilidad', visibilidadFinal);
+            formData.append('estado', estadoSubida); // 🔴 SE AGREGA ESTO
             
             // 🔴 ESTA ES LA LÍNEA QUE FALTABA AGREGAR:
             formData.append('usuario_subida', correoUsuario);
@@ -374,7 +391,8 @@ function cargarMusicaDesdeBD() {
 
             canciones.forEach(cancion => {
                 // 🔴 REGLA 1: Filtrar contenido Privado
-                if (cancion.visibilidad === 'privado' && !esInstitucional) return;
+                const isGuest = !localStorage.getItem('acervo_sesion');
+                if (cancion.visibilidad === 'privado' && isGuest) return;
 
                 const subidoPor = cancion.usuario_subida || 'Desconocido';
                 let fechaCard = cancion.fecha_subida ? new Date(cancion.fecha_subida).toLocaleDateString('es-MX') : 'Fecha desconocida';
@@ -426,80 +444,6 @@ function cargarMusicaDesdeBD() {
 }
 
 // ==========================================
-// LÓGICA DEL PANEL DE EDICIÓN FLOTANTE
-// ==========================================
-function abrirModalEditar(tipo, objeto, evento) {
-    evento.stopPropagation(); // Evitar que se abra la ventana de fondo
-    
-    // 1. Guardamos el ID real en los campos ocultos
-    document.getElementById('edit-tipo').value = tipo;
-    
-    if (tipo === 'documento') {
-        document.getElementById('edit-id').value = objeto.id_documento;
-    } else if (tipo === 'album') {
-        document.getElementById('edit-id').value = objeto.id_album;
-    } else {
-        document.getElementById('edit-id').value = objeto.id_cancion;
-    }
-    
-    // 2. Rellenamos el formulario con la información actual de la base de datos
-    document.getElementById('edit-titulo').value = objeto.titulo || '';
-    document.getElementById('edit-autor').value = objeto.autor || '';
-    document.getElementById('edit-genero').value = objeto.genero || '';
-    document.getElementById('edit-descripcion').value = objeto.descripcion || '';
-    document.getElementById('edit-visibilidad').value = objeto.visibilidad || 'publico';
-    
-    // 3. Mostramos la ventana
-    document.getElementById('modal-edicion').style.display = 'block';
-}
-
-function cerrarModalEditar() {
-    document.getElementById('modal-edicion').style.display = 'none';
-}
-
-// 🔴 FUNCIÓN DIRECTA PARA GUARDAR LOS CAMBIOS
-async function guardarEdicion(e) {
-    e.preventDefault(); // Evita que la página recargue y rompa la conexión
-    
-    const id = document.getElementById('edit-id').value;
-    const tipo = document.getElementById('edit-tipo').value;
-    
-    // Resolvemos el texto real del Autor
-    const valAutor = document.getElementById('input-edit-autor').value;
-    const autorFinal = valAutor === 'nuevo' ? document.getElementById('input-edit-autor-nuevo').value : valAutor;
-
-    // Resolvemos el texto real del Género
-    const valGenero = document.getElementById('input-edit-genero').value;
-    const generoFinal = valGenero === 'nuevo' ? document.getElementById('input-edit-genero-nuevo').value : valGenero;
-    
-    const datosActualizados = {
-        titulo: document.getElementById('edit-titulo').value,
-        autor: autorFinal,
-        genero: generoFinal,
-        descripcion: document.getElementById('edit-descripcion').value,
-        visibilidad: document.getElementById('edit-visibilidad').value
-    };
-    
-    try {
-        const respuesta = await fetch(`http://localhost:3000/api/editar/${tipo}/${id}`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(datosActualizados)
-        });
-        
-        const data = await respuesta.json();
-        alert(data.mensaje); // Mensaje de éxito desde el servidor
-        
-        cerrarModalEditar();
-        recargarBiblioteca(); // Refresca la pantalla sola con los nuevos datos
-        
-    } catch (error) {
-        console.error("Error al editar contenido:", error);
-        alert("Hubo un error al intentar guardar los cambios en la base de datos.");
-    }
-}
-
-// ==========================================
 // 7. CARGAR LIBROS DESDE LA BASE DE DATOS
 // ==========================================
 function cargarLibrosDesdeBD() {
@@ -514,7 +458,8 @@ function cargarLibrosDesdeBD() {
                                     document.body.classList.contains('role-editor');
 
             libros.forEach(libro => {
-                if (libro.visibilidad === 'privado' && !esInstitucional) return;
+                const isGuest = !localStorage.getItem('acervo_sesion');
+                if (libro.visibilidad === 'privado' && isGuest) return;
 
                 const categoriaReal = libro.nombre_categoria ? libro.nombre_categoria.toLowerCase() : 'libro';
                 const colorBadge = categoriaReal === 'partitura' ? '#f59e0b' : '#3b82f6';
@@ -571,33 +516,33 @@ function abrirModalDocumento(libro) {
     const modal = document.getElementById('modal-detalle');
     if (!modal) return;
 
-    // Verificamos permisos
-    const tieneAcceso = document.body.classList.contains('role-admin') || 
-                        document.body.classList.contains('role-editor') ||
-                        document.body.classList.contains('role-umich');
+    const sesion = JSON.parse(localStorage.getItem('acervo_sesion'));
+    const isGuest = !sesion;
+    const esInstitucional = document.body.classList.contains('role-admin') || 
+                            document.body.classList.contains('role-editor') ||
+                            document.body.classList.contains('role-umich');
 
-    // Llenamos los datos
+    const misAccesos = JSON.parse(localStorage.getItem('acervo_accesos')) || [];
+    const tieneAccesoEspecial = misAccesos.some(a => a.id_contenido === libro.id_documento && a.tipo_contenido === 'documento'); 
+    const tieneAccesoTotal = esInstitucional || tieneAccesoEspecial;
+
     document.getElementById('modal-titulo').innerText = libro.titulo;
     document.getElementById('modal-subtitulo').innerText = `${libro.autor || 'Autor desconocido'} • ${libro.nombre_categoria || 'Documento'}`;
     document.getElementById('modal-descripcion').innerText = libro.descripcion || 'Este documento no tiene una descripción detallada.';
     
     const modalImg = document.getElementById('modal-img');
-    if (modalImg && libro.portada_url) {
-        modalImg.style.backgroundImage = `url('${libro.portada_url}')`;
-    }
+    if (modalImg && libro.portada_url) modalImg.style.backgroundImage = `url('${libro.portada_url}')`;
 
     const previewTag = document.getElementById('preview-tag');
     let btnFull = document.getElementById('btn-full-play');
     let btnDownload = document.getElementById('btn-download');
     
-    // Ocultamos y apagamos el reproductor de audio
     const reproductorAudio = document.getElementById('main-audio');
     if (reproductorAudio) {
         reproductorAudio.pause();
         reproductorAudio.style.display = "none";
     }
 
-    // Limpiamos AMBOS botones clonándolos para que no se crucen las funciones
     if (btnDownload) {
         const nuevoBtnD = btnDownload.cloneNode(true);
         btnDownload.parentNode.replaceChild(nuevoBtnD, btnDownload);
@@ -609,35 +554,28 @@ function abrirModalDocumento(libro) {
         btnFull = nuevoBtnF; 
     }
 
-    // 🔴 LÓGICA DE BOTONES Y ACCESO
-    if (tieneAcceso) {
+    if (tieneAccesoTotal) {
         if (previewTag) {
             previewTag.innerHTML = "Acceso Institucional habilitado";
             previewTag.style.color = "#10b981"; 
         }
-        
-        // Apagamos el de invitado y encendemos el de descarga
         if (btnFull) btnFull.style.display = "none"; 
         if (btnDownload) {
             btnDownload.style.display = "inline-block"; 
             btnDownload.innerHTML = "📄 Leer PDF Completo";
             btnDownload.onclick = () => window.open(libro.archivo_url, '_blank');
         }
-        
     } else {
         if (previewTag) {
             previewTag.innerHTML = "Modo Invitado: <strong>Vista previa</strong>";
             previewTag.style.color = "#ef4444"; 
         }
-        
-        // Apagamos el de descarga y ENCENDEMOS EL DE INVITADO
         if (btnDownload) btnDownload.style.display = "none";
         
-        // 🔴 LA SOLUCIÓN: Usamos el botón que SÍ se muestra para invitados
         if (btnFull) {
             btnFull.style.display = "inline-block"; 
-            btnFull.innerHTML = "🔒 Solicitar Acceso Completo"; 
-            btnFull.onclick = () => abrirModalContacto();
+            btnFull.innerHTML = isGuest ? "🔒 Inicia sesión para solicitar acceso" : "🙋‍♂️ Solicitar Acceso al Documento"; 
+            btnFull.onclick = isGuest ? () => showSection('login') : () => solicitarAccesoUsuario('documento', libro.id_documento, libro.titulo);
         }
     }
 
@@ -688,6 +626,11 @@ async function manejarRespuestaGoogle(respuesta) {
             foto: datosUsuario.picture,
             rol: rolAsignado // <-- Ahora guardamos el rol real
         }));
+        
+        // 🔴 Obtenemos los accesos especiales que el admin le haya dado a este usuario
+        const resAccesos = await fetch(`http://localhost:3000/api/mis-accesos/${datosUsuario.email}`);
+        const misAccesos = await resAccesos.json();
+        localStorage.setItem('acervo_accesos', JSON.stringify(misAccesos));
 
         aplicarSesion(datosUsuario.email, datosUsuario.given_name, datosUsuario.picture, rolAsignado, true);
     } catch (error) {
@@ -756,17 +699,19 @@ const reproductorSeguro = document.getElementById('main-audio');
 
 if (reproductorSeguro) {
     reproductorSeguro.addEventListener('timeupdate', function() {
-        // Tienen acceso completo el administrador Y la comunidad nicolaita
         const tieneAccesoCompleto = document.body.classList.contains('role-admin') || 
                                     document.body.classList.contains('role-editor') ||
                                     document.body.classList.contains('role-umich');
         
-        // Si NO está en la lista chida y llega a 30 segundos, cuello.
-        if (!tieneAccesoCompleto && reproductorSeguro.currentTime >= 30) {
+        // 🔴 Leemos si el reproductor detectó un permiso especial antes de abrirse
+        const accesoEspecial = reproductorSeguro.dataset.accesoLibre === 'true';
+        
+        // Si no tiene acceso global Y TAMPOCO tiene el permiso especial comprado/concedido, bloqueamos
+        if (!tieneAccesoCompleto && !accesoEspecial && reproductorSeguro.currentTime >= 30) {
             reproductorSeguro.pause(); 
             reproductorSeguro.currentTime = 0; 
             
-            alert("¡Tiempo de prueba terminado! Inicia sesión con tu cuenta institucional para escuchar el archivo completo.");
+            alert("¡Tiempo de prueba terminado! Inicia sesión con tu cuenta o solicita acceso al administrador para escuchar el archivo completo.");
             closeDetail(); 
         }
     });
@@ -787,7 +732,8 @@ async function cargarAlbumes() {
                                 document.body.classList.contains('role-editor');
 
         discos.forEach(disco => {
-            if (disco.visibilidad === 'privado' && !esInstitucional) return;
+            const isGuest = !localStorage.getItem('acervo_sesion');
+            if (disco.visibilidad === 'privado' && isGuest) return;
 
             const subidoPor = disco.usuario_subida || 'Desconocido';
             let fechaCard = disco.fecha_subida ? new Date(disco.fecha_subida).toLocaleDateString('es-MX') : 'Desconocida';
@@ -859,20 +805,39 @@ function abrirModalAlbum(disco) {
                          document.body.classList.contains('role-umich');
 
     
+    const sesion = JSON.parse(localStorage.getItem('acervo_sesion'));
+    const isGuest = !sesion;
+    const esInstitucional = document.body.classList.contains('role-umich') || document.body.classList.contains('role-admin') || document.body.classList.contains('role-editor');
+    
+    // Verificamos si este usuario está en la Lista Blanca
+    const misAccesos = JSON.parse(localStorage.getItem('acervo_accesos')) || [];
+    const tieneAccesoEspecial = misAccesos.some(a => a.id_contenido === disco.id_album && a.tipo_contenido === 'album'); 
+    const tieneAccesoTotal = esInstitucional || tieneAccesoEspecial;
+
+    const reproductorGlobal = document.getElementById('main-audio');
+    if (reproductorGlobal) reproductorGlobal.dataset.accesoLibre = tieneAccesoEspecial ? 'true' : 'false';
+
     let tracklistHTML = '<div class="album-tracklist" style="margin-top: 15px;">';
     
     if (disco.tracks && disco.tracks.length > 0) {
         disco.tracks.forEach((track, index) => {
+            // 🔴 Si es invitado, se bloquea después de la pista 1. Si está logueado, puede escuchar las pruebas de todas.
+            const bloqueado = isGuest && index > 0;
+            
+            const estilosInteraccion = !bloqueado 
+                ? `cursor: pointer;" onmouseover="this.style.borderColor='#10b981'" onmouseout="this.style.borderColor='#27272a'" onclick="reproducirTrack('${track.archivo_url}')"` 
+                : `opacity: 0.6;"`;
+
+            const botonPlay = !bloqueado 
+                ? `<span style="color: var(--primary); font-size: 0.8rem; font-weight: bold;">▶ Play</span>`
+                : `<span style="color: var(--text-gray); font-size: 0.7rem;">🔒 Inicia sesión para escuchar</span>`;
+
             tracklistHTML += `
-                <div class="track-item-play" 
-                     style="padding: 12px; background: #09090b; border: 1px solid #27272a; border-radius: 6px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; cursor: pointer; transition: all 0.2s;"
-                     onmouseover="this.style.borderColor='#10b981'" 
-                     onmouseout="this.style.borderColor='#27272a'"
-                     onclick="reproducirTrack('${track.archivo_url}')">
+                <div class="track-item-play" style="padding: 12px; background: #09090b; border: 1px solid #27272a; border-radius: 6px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; transition: all 0.2s;" ${estilosInteraccion}>
                     <span style="color: var(--text-white); font-size: 0.9rem;">
                         <b style="color: var(--text-gray); margin-right: 10px;">${index + 1}.</b> ${track.titulo}
                     </span>
-                    <span style="color: var(--primary); font-size: 0.8rem; font-weight: bold;">▶ Play</span>
+                    ${botonPlay}
                 </div>
             `;
         });
@@ -880,51 +845,49 @@ function abrirModalAlbum(disco) {
         tracklistHTML += '<p style="color: var(--text-gray);">Este álbum aún no tiene canciones.</p>';
     }
     tracklistHTML += '</div>';
-
+    
     const contenedorTracks = document.getElementById('modal-descripcion');
-    if (contenedorTracks) contenedorTracks.innerHTML += tracklistHTML; // Usamos += para que se ponga abajo de la descripción
+    if (contenedorTracks) contenedorTracks.innerHTML += tracklistHTML;
 
+    // 🔴 BOTONES DINÁMICOS DEL ÁLBUM
     const previewTag = document.getElementById('preview-tag');
-    const btnFull = document.getElementById('btn-full-play');
+    let btnFull = document.getElementById('btn-full-play');
     let btnDownload = document.getElementById('btn-download');
 
-    // Clonamos el botón para quitarle funciones viejas (Candado 1)
     if (btnDownload) {
-        const nuevoBoton = btnDownload.cloneNode(true);
-        btnDownload.parentNode.replaceChild(nuevoBoton, btnDownload);
-        btnDownload = nuevoBoton; // Actualizamos la referencia
+        const nuevoBtnD = btnDownload.cloneNode(true);
+        btnDownload.parentNode.replaceChild(nuevoBtnD, btnDownload);
+        btnDownload = nuevoBtnD; 
+    }
+    if (btnFull) {
+        const nuevoBtnF = btnFull.cloneNode(true);
+        btnFull.parentNode.replaceChild(nuevoBtnF, btnFull);
+        btnFull = nuevoBtnF; 
     }
 
-    if (isRegistered) {
-        // SI TIENE SESIÓN VÁLIDA
+    if (tieneAccesoTotal) {
         if (previewTag) {
             previewTag.innerHTML = "Acceso Completo habilitado";
             previewTag.style.color = "#10b981"; 
         }
         if (btnFull) btnFull.style.display = "none";
-        
-        // Encendemos la descarga del ZIP
         if (btnDownload) {
             btnDownload.style.display = "inline-block";
             btnDownload.innerHTML = "Descargar Álbum (ZIP)";
             btnDownload.onclick = () => descargarAlbumZIP(disco);
         }
     } else {
-        // SI ES UN INVITADO SIN SESIÓN (Candado 2)
         if (previewTag) {
             previewTag.innerHTML = "Modo Prueba: <strong>30 segundos por track</strong>";
             previewTag.style.color = "#ef4444"; 
         }
+        if (btnDownload) btnDownload.style.display = "none";
+        
+        // Usuarios comunes (logueados sin permiso) y Visitantes
         if (btnFull) {
             btnFull.style.display = "inline-block";
-            btnFull.innerHTML = "🔒 Solicitar acceso completo";
-            btnFull.onclick = () => abrirModalContacto(); // Abre tu ventana de contacto
-        }
-        
-        // Lo desaparecemos y lo desactivamos por si acaso
-        if (btnDownload) {
-            btnDownload.style.display = "none";
-            btnDownload.onclick = null; 
+            btnFull.innerHTML = isGuest ? "🔒 Inicia sesión para solicitar acceso" : "🙋‍♂️ Solicitar Acceso al Álbum";
+            btnFull.onclick = isGuest ? () => showSection('login') : () => solicitarAccesoUsuario('album', disco.id_album, disco.titulo);
         }
     }
 
@@ -1349,7 +1312,13 @@ function abrirModalEditar(tipo, objeto, evento) {
     document.getElementById('edit-descripcion').value = objeto.descripcion || '';
     document.getElementById('edit-visibilidad').value = objeto.visibilidad || 'publico';
     
-    // Asignar el select de AUTOR
+    // Ocultar caja de archivo si es un álbum
+    const cajaArchivo = document.getElementById('caja-edit-archivo');
+    if (cajaArchivo) {
+        cajaArchivo.style.display = (tipo === 'album') ? 'none' : 'block';
+        document.getElementById('edit-archivo').value = ''; // Limpiar archivo anterior
+    }
+
     const selectAutor = document.getElementById('input-edit-autor');
     if (selectAutor) {
         const opciones = Array.from(selectAutor.options).map(opt => opt.value);
@@ -1359,10 +1328,9 @@ function abrirModalEditar(tipo, objeto, evento) {
             selectAutor.value = 'nuevo';
             document.getElementById('input-edit-autor-nuevo').value = objeto.autor || '';
         }
-        verificarNuevo('edit-autor'); // Activa/Desactiva la caja de texto
+        verificarNuevo('edit-autor'); 
     }
 
-    // Asignar el select de GÉNERO
     const selectGenero = document.getElementById('input-edit-genero');
     if (selectGenero) {
         const opciones = Array.from(selectGenero.options).map(opt => opt.value);
@@ -1372,7 +1340,7 @@ function abrirModalEditar(tipo, objeto, evento) {
             selectGenero.value = 'nuevo';
             document.getElementById('input-edit-genero-nuevo').value = objeto.genero || '';
         }
-        verificarNuevo('edit-genero'); // Activa/Desactiva la caja de texto
+        verificarNuevo('edit-genero'); 
     }
     
     document.getElementById('modal-edicion').style.display = 'block';
@@ -1382,10 +1350,90 @@ function cerrarModalEditar() {
     document.getElementById('modal-edicion').style.display = 'none';
 }
 
+// 🔴 ESTA FUNCIÓN HACE QUE EL BOTÓN GUARDE EN LA BASE DE DATOS
+async function guardarEdicion(e) {
+    e.preventDefault(); 
+    
+    const id = document.getElementById('edit-id').value;
+    const tipo = document.getElementById('edit-tipo').value;
+    
+    const valAutor = document.getElementById('input-edit-autor').value;
+    const autorFinal = valAutor === 'nuevo' ? document.getElementById('input-edit-autor-nuevo').value : valAutor;
+
+    const valGenero = document.getElementById('input-edit-genero').value;
+    const generoFinal = valGenero === 'nuevo' ? document.getElementById('input-edit-genero-nuevo').value : valGenero;
+    
+    const formData = new FormData();
+    formData.append('titulo', document.getElementById('edit-titulo').value);
+    formData.append('autor', autorFinal);
+    formData.append('genero', generoFinal);
+    formData.append('descripcion', document.getElementById('edit-descripcion').value);
+    formData.append('visibilidad', document.getElementById('edit-visibilidad').value);
+
+    // 🔴 Si el usuario eligió un archivo nuevo, lo agregamos. Si no, lo ignoramos (opcional).
+    const fileInput = document.getElementById('edit-archivo');
+    if (fileInput && fileInput.files && fileInput.files.length > 0) {
+        formData.append('archivo_nuevo', fileInput.files[0]);
+    }
+    
+    try {
+        // Bloqueamos el botón mientras sube
+        const botonSubmit = e.target.querySelector('button[type="submit"]');
+        const textoOriginal = botonSubmit.innerHTML;
+        botonSubmit.innerHTML = 'Guardando cambios... ⏳';
+        botonSubmit.disabled = true;
+
+        const respuesta = await fetch(`http://localhost:3000/api/editar/${tipo}/${id}`, {
+            method: 'PUT',
+            body: formData 
+        });
+        
+        const data = await respuesta.json();
+        alert(data.mensaje);
+        
+        // Restauramos el botón y cerramos
+        botonSubmit.innerHTML = textoOriginal;
+        botonSubmit.disabled = false;
+        cerrarModalEditar();
+        
+        // Recargamos el catálogo al instante
+        recargarBiblioteca(); 
+        
+    } catch (error) {
+        console.error("Error al editar contenido:", error);
+        alert("Hubo un error al intentar guardar los cambios.");
+        
+        const botonSubmit = e.target.querySelector('button[type="submit"]');
+        botonSubmit.innerHTML = 'Guardar Cambios';
+        botonSubmit.disabled = false;
+    }
+}
+
 // ==========================================
-// 18. BANDEJA DE SOLICITUDES (SOLO ADMIN)
+// SOLICITUD DE ACCESO (USUARIOS COMUNES)
+// ==========================================
+async function solicitarAccesoUsuario(tipo, id, titulo) {
+    const sesion = JSON.parse(localStorage.getItem('acervo_sesion'));
+    try {
+        const res = await fetch('http://localhost:3000/api/solicitar-acceso', {
+            method: 'POST', 
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ correo: sesion.correo, tipo, id, titulo })
+        });
+        const data = await res.json();
+        alert(data.mensaje);
+    } catch (e) { 
+        alert("Error al solicitar acceso."); 
+    }
+}
+
+// ==========================================
+// 18. BANDEJAS DEL ADMINISTRADOR (UNIFICADAS)
 // ==========================================
 function cargarSolicitudes() {
+    cargarOtrasBandejas(); // Llama a las otras dos bandejas de inmediato
+    
+    // Bandeja Original: Solicitudes de Baja (Eliminación)
     fetch('http://localhost:3000/api/solicitudes')
         .then(res => res.json())
         .then(solicitudes => {
@@ -1402,7 +1450,7 @@ function cargarSolicitudes() {
                 const fecha = new Date(sol.fecha_solicitud).toLocaleDateString('es-MX', { year: 'numeric', month: 'short', day: 'numeric' });
                 
                 contenedor.innerHTML += `
-                    <div style="background: #09090b; padding: 20px; border-radius: 8px; border: 1px solid #3f3f46; border-left: 4px solid #ef4444;">
+                    <div style="background: #09090b; padding: 20px; border-radius: 8px; border: 1px solid #3f3f46; border-left: 4px solid #ef4444; margin-bottom: 15px;">
                         <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 10px;">
                             <div>
                                 <h3 style="margin: 0; color: #ef4444; font-size: 1.1rem;">⚠️ Eliminar ${sol.tipo_contenido.toUpperCase()}</h3>
@@ -1424,21 +1472,83 @@ function cargarSolicitudes() {
         .catch(err => console.error("Error al cargar solicitudes:", err));
 }
 
+function cargarOtrasBandejas() {
+    // 1. Bandeja de Pendientes (De Editores)
+    fetch('http://localhost:3000/api/contenido-pendiente').then(res => res.json()).then(items => {
+        const cont = document.getElementById('lista-pendientes');
+        if(!cont) return;
+        cont.innerHTML = items.length === 0 ? '<p style="color: var(--primary);">✅ No hay contenido pendiente de aprobación.</p>' : '';
+        items.forEach(item => {
+            cont.innerHTML += `
+            <div style="background: #09090b; padding: 15px; border: 1px solid #3f3f46; border-radius: 8px; margin-bottom: 10px;">
+                <p style="margin: 0 0 10px 0;"><strong>${item.tipo.toUpperCase()}:</strong> ${item.titulo}</p>
+                <div style="display: flex; gap: 10px;">
+                    <button onclick="aprobarContenidoPendiente('${item.tipo}', ${item.id})" style="background:#10b981; color:white; border:none; padding:8px 12px; border-radius:5px; cursor:pointer; flex: 1; font-weight: bold;">✅ Aprobar y Publicar</button>
+                    <button onclick="rechazarContenidoPendiente('${item.tipo}', ${item.id})" style="background:#ef4444; color:white; border:none; padding:8px 12px; border-radius:5px; cursor:pointer; flex: 1; font-weight: bold;">❌ Rechazar (Borrar)</button>
+                </div>
+            </div>`;
+        });
+    });
+
+    // 2. Bandeja de Accesos (De Usuarios Comunes)
+    fetch('http://localhost:3000/api/solicitudes-acceso').then(res => res.json()).then(reqs => {
+        const cont = document.getElementById('lista-accesos');
+        if(!cont) return;
+        cont.innerHTML = reqs.length === 0 ? '<p style="color: var(--primary);">✅ No hay peticiones de acceso.</p>' : '';
+        reqs.forEach(r => {
+            cont.innerHTML += `
+            <div style="background: #09090b; padding: 15px; border: 1px solid #3f3f46; border-radius: 8px; margin-bottom: 10px;">
+                <p style="margin: 0 0 10px 0;">El usuario <strong>${r.correo_usuario}</strong> solicita ver: <strong style="color:#3b82f6;">${r.titulo_contenido}</strong></p>
+                <div style="display: flex; gap: 10px;">
+                    <button onclick="concederAcceso(${r.id_solicitud}, '${r.correo_usuario}', '${r.tipo_contenido}', ${r.id_contenido})" style="background:#3b82f6; color:white; border:none; padding:8px 12px; border-radius:5px; cursor:pointer; flex: 1; font-weight: bold;">🔑 Conceder Acceso</button>
+                    <button onclick="denegarAcceso(${r.id_solicitud})" style="background:#3f3f46; color:white; border:none; padding:8px 12px; border-radius:5px; cursor:pointer; flex: 1; font-weight: bold;">🚫 Denegar</button>
+                </div>
+            </div>`;
+        });
+    });
+}
+
+// ---- FUNCIONES DE ACCIÓN PARA LAS 3 BANDEJAS ----
+
+async function aprobarContenidoPendiente(tipo, id) {
+    if(!confirm("¿Aprobar y hacer público este contenido para todos?")) return;
+    await fetch(`http://localhost:3000/api/aprobar-contenido/${tipo}/${id}`, {method: 'PUT'});
+    alert("¡Contenido aprobado!");
+    location.reload();
+}
+
+async function rechazarContenidoPendiente(tipo, id) {
+    if(!confirm("¿Rechazar y borrar definitivamente este contenido subido por el editor?")) return;
+    const ruta = tipo === 'sencillo' ? 'canciones' : tipo === 'album' ? 'albumes' : 'documentos';
+    await fetch(`http://localhost:3000/api/${ruta}/${id}`, {method: 'DELETE'});
+    alert("Contenido rechazado y eliminado.");
+    location.reload();
+}
+
+async function concederAcceso(idSolicitud, correo, tipo, idContenido) {
+    await fetch('http://localhost:3000/api/conceder-acceso', {
+        method:'POST', headers:{'Content-Type':'application/json'}, 
+        body: JSON.stringify({id_solicitud: idSolicitud, correo, tipo, id_contenido: idContenido})
+    });
+    alert("Acceso total concedido a " + correo);
+    location.reload();
+}
+
+async function denegarAcceso(idSolicitud) {
+    if(!confirm("¿Denegar el acceso a este usuario? (La petición desaparecerá de tu bandeja)")) return;
+    await fetch(`http://localhost:3000/api/solicitudes-acceso/${idSolicitud}`, {method: 'DELETE'});
+    alert("Solicitud denegada exitosamente.");
+    location.reload();
+}
+
 async function aprobarSolicitud(idSolicitud, tipo, idContenido) {
     const confirmar = confirm("¿Estás seguro de APROBAR esta baja? El archivo se eliminará definitivamente del Acervo.");
     if (!confirmar) return;
-
     try {
-        // 1. Ejecutamos la ruta de eliminación original que ya tenías programada
         await fetch(`http://localhost:3000/api/${tipo}/${idContenido}`, { method: 'DELETE' });
-
-        // 2. Borramos el reporte de la bandeja
         await fetch(`http://localhost:3000/api/solicitudes/${idSolicitud}`, { method: 'DELETE' });
-
         alert("Contenido eliminado exitosamente. La bandeja se ha actualizado.");
-        cargarSolicitudes(); // Recarga la bandeja
-        recargarBiblioteca(); // Actualiza el catálogo público para que ya no aparezca
-
+        location.reload();
     } catch (error) {
         console.error("Error:", error);
         alert("Hubo un problema al aprobar la solicitud y borrar el archivo.");
@@ -1446,19 +1556,15 @@ async function aprobarSolicitud(idSolicitud, tipo, idContenido) {
 }
 
 async function rechazarSolicitud(idSolicitud) {
-    const confirmar = confirm("¿Deseas RECHAZAR esta petición? El archivo seguirá publicado.");
+    const confirmar = confirm("¿Deseas RECHAZAR esta petición de baja? El archivo seguirá publicado.");
     if (!confirmar) return;
-
     try {
-        // Solo borramos el reporte de la bandeja, el archivo se queda intacto
         await fetch(`http://localhost:3000/api/solicitudes/${idSolicitud}`, { method: 'DELETE' });
-        
-        cargarSolicitudes(); // Recarga la bandeja
+        location.reload();
     } catch (error) {
         console.error("Error:", error);
         alert("Hubo un problema al rechazar la solicitud.");
     }
 }
-
 
 verificarSesionActiva(); // <-- Dispara la comprobación de memoria
