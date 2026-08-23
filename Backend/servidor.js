@@ -156,6 +156,7 @@ app.post('/api/subir-album', upload.fields([
     const generoFinal = genero || 'Sin género';
     const descripcionFinal = descripcion || 'Sin descripción'; // 🔴 Definimos la variable limpia
     const estadoFinal = estado || 'pendiente';
+    const visibilidadFinal = visibilidad || 'publico'; 
 
     // 1. Creamos el Álbum en la base de datos (con los 4 valores mapeados correctamente)
     const queryAlbum = 'INSERT INTO albumes (titulo, anio_grabacion, portada_url, usuario_subida, autor, genero, descripcion, visibilidad, estado) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)';
@@ -414,7 +415,17 @@ app.post('/api/solicitar-eliminacion', (req, res) => {
 // RUTA: OBTENER SOLICITUDES DE BAJA (GET)
 // ==========================================
 app.get('/api/solicitudes', (req, res) => {
-    const query = 'SELECT * FROM solicitudes_eliminacion ORDER BY fecha_solicitud DESC';
+    // Usamos LEFT JOIN para traer el autor y género dependiendo del tipo de contenido
+    const query = `
+        SELECT s.*, 
+               COALESCE(c.autor, d.autor, a.autor) as autor,
+               COALESCE(c.genero, d.genero, a.genero) as genero
+        FROM solicitudes_eliminacion s
+        LEFT JOIN canciones c ON s.tipo_contenido = 'canciones' AND s.id_contenido = c.id_cancion
+        LEFT JOIN documentos d ON s.tipo_contenido = 'documentos' AND s.id_contenido = d.id_documento
+        LEFT JOIN albumes a ON s.tipo_contenido = 'albumes' AND s.id_contenido = a.id_album
+        ORDER BY s.fecha_solicitud DESC
+    `;
     conexion.query(query, (err, resultados) => {
         if (err) return res.status(500).json({ error: 'Error al obtener solicitudes' });
         res.json(resultados);
@@ -437,10 +448,10 @@ app.delete('/api/solicitudes/:id', (req, res) => {
 // RUTAS: APROBACIÓN DE CONTENIDO DE EDITORES
 // ==========================================
 app.get('/api/contenido-pendiente', (req, res) => {
-    // Obtenemos todo el contenido que los editores subieron y está pausado
-    const qCanciones = "SELECT id_cancion as id, titulo, 'sencillo' as tipo FROM canciones WHERE estado = 'pendiente'";
-    const qLibros = "SELECT id_documento as id, titulo, 'documento' as tipo FROM documentos WHERE estado = 'pendiente'";
-    const qAlbumes = "SELECT id_album as id, titulo, 'album' as tipo FROM albumes WHERE estado = 'pendiente'";
+    // Obtenemos todos los detalles de los editores con UNION
+    const qCanciones = "SELECT id_cancion as id, titulo, 'sencillo' as tipo, autor, genero, usuario_subida, fecha_subida FROM canciones WHERE estado = 'pendiente'";
+    const qLibros = "SELECT id_documento as id, titulo, 'documento' as tipo, autor, genero, usuario_subida, fecha_subida FROM documentos WHERE estado = 'pendiente'";
+    const qAlbumes = "SELECT id_album as id, titulo, 'album' as tipo, autor, genero, usuario_subida, fecha_subida FROM albumes WHERE estado = 'pendiente'";
     
     conexion.query(`${qCanciones} UNION ${qLibros} UNION ${qAlbumes}`, (err, resultados) => {
         if (err) return res.status(500).json({ error: 'Error obteniendo pendientes' });
@@ -472,7 +483,18 @@ app.post('/api/solicitar-acceso', (req, res) => {
 });
 
 app.get('/api/solicitudes-acceso', (req, res) => {
-    conexion.query('SELECT * FROM solicitudes_acceso', (err, resultados) => {
+    // Hacemos el JOIN para saber qué están pidiendo exactamente
+    const query = `
+        SELECT s.*, 
+               COALESCE(c.autor, d.autor, a.autor) as autor,
+               COALESCE(c.genero, d.genero, a.genero) as genero
+        FROM solicitudes_acceso s
+        LEFT JOIN canciones c ON s.tipo_contenido = 'sencillo' AND s.id_contenido = c.id_cancion
+        LEFT JOIN documentos d ON s.tipo_contenido = 'documento' AND s.id_contenido = d.id_documento
+        LEFT JOIN albumes a ON s.tipo_contenido = 'album' AND s.id_contenido = a.id_album
+        ORDER BY s.fecha_solicitud DESC
+    `;
+    conexion.query(query, (err, resultados) => {
         res.json(resultados);
     });
 });
@@ -481,8 +503,12 @@ app.post('/api/conceder-acceso', (req, res) => {
     const { id_solicitud, correo, tipo, id_contenido } = req.body;
     conexion.query('INSERT INTO accesos_concedidos (correo_usuario, tipo_contenido, id_contenido) VALUES (?, ?, ?)', 
     [correo, tipo, id_contenido], (err) => {
-        conexion.query('DELETE FROM solicitudes_acceso WHERE id_solicitud = ?', [id_solicitud]);
-        res.json({ mensaje: 'Acceso concedido permanentemente al usuario.' });
+        if (err) return res.status(500).json({ mensaje: 'Error al conceder el acceso.' }); // <-- Agregado por seguridad
+        
+        conexion.query('DELETE FROM solicitudes_acceso WHERE id_solicitud = ?', [id_solicitud], (errDelete) => {
+            if (errDelete) console.error("Error borrando la solicitud de la bandeja:", errDelete);
+            res.json({ mensaje: 'Acceso concedido permanentemente al usuario.' });
+        });
     });
 });
 

@@ -417,7 +417,7 @@ function cargarMusicaDesdeBD() {
                     `;
                 }
 
-                const candadoIcon = cancion.visibilidad === 'privado' ? '🔒 Privado' : '';
+                const candadoIcon = cancion.visibilidad === 'privado' ? 'Privado' : '';
 
                 const tarjeta = document.createElement('div');
                 tarjeta.className = 'card item-biblioteca';
@@ -465,7 +465,7 @@ function cargarLibrosDesdeBD() {
                 const colorBadge = categoriaReal === 'partitura' ? '#f59e0b' : '#3b82f6';
                 const subidoPor = libro.usuario_subida || 'Desconocido';
                 let fechaCard = libro.fecha_subida ? new Date(libro.fecha_subida).toLocaleDateString('es-MX') : 'Desconocida';
-                const candadoIcon = libro.visibilidad === 'privado' ? '🔒' : '';
+                const candadoIcon = libro.visibilidad === 'privado' ? 'Privado' : '';
 
                 const libroLimpio = JSON.stringify(libro).replace(/'/g, "\\'");
 
@@ -902,9 +902,13 @@ function toggleMenuCerrarSesion() {
     menu.style.display = (menu.style.display === 'none' || menu.style.display === '') ? 'block' : 'none';
 }
 
+// ==========================================
+// 12. MENÚ DE PERFIL Y CERRAR SESIÓN
+// ==========================================
 function cerrarSesion() {
-    // 1. DESTRUIMOS LA SESIÓN DE LA MEMORIA
+    // 1. DESTRUIMOS LA SESIÓN DE LA MEMORIA (Ambas listas)
     localStorage.removeItem('acervo_sesion');
+    localStorage.removeItem('acervo_accesos'); // 🔴 ESTA ES LA SOLUCIÓN
 
     // 2. Ocultamos foto y mostramos botón de iniciar
     document.getElementById('perfil-usuario').style.display = 'none';
@@ -916,17 +920,18 @@ function cerrarSesion() {
     document.getElementById('nav-contenido').style.display = 'none';
     document.getElementById('nav-usuarios').style.display = 'none';
     document.getElementById('foto-perfil').src = "";
-    document.body.className = 'role-user'; // 🔴 Volvemos a clase de invitado
+    document.body.className = 'role-user'; // Volvemos a clase de invitado
 
-    // 4. Detenemos cualquier audio
+    // 4. Detenemos cualquier audio y le quitamos permisos "fantasma"
     const audio = document.getElementById('main-audio');
     if (audio) {
         audio.pause();
         audio.currentTime = 0;
+        audio.dataset.accesoLibre = 'false'; // 🔴 Cerramos el candado del reproductor
     }
 
     // 5. LO MANDAMOS FORZOSAMENTE A INICIO
-    recargarBiblioteca(); // 🔴 Borramos lo privado de la pantalla
+    recargarBiblioteca(); // Borramos lo privado de la pantalla
     showSection('inicio');
     alert("Has cerrado sesión. Para ver el contenido debes ingresar nuevamente.");
 }
@@ -1428,10 +1433,10 @@ async function solicitarAccesoUsuario(tipo, id, titulo) {
 }
 
 // ==========================================
-// 18. BANDEJAS DEL ADMINISTRADOR (UNIFICADAS)
+// 18. BANDEJAS DEL ADMINISTRADOR (UNIFICADAS Y DETALLADAS)
 // ==========================================
 function cargarSolicitudes() {
-    cargarOtrasBandejas(); // Llama a las otras dos bandejas de inmediato
+    cargarOtrasBandejas(); 
     
     // Bandeja Original: Solicitudes de Baja (Eliminación)
     fetch('http://localhost:3000/api/solicitudes')
@@ -1441,25 +1446,28 @@ function cargarSolicitudes() {
             if (!contenedor) return;
 
             if (solicitudes.length === 0) {
-                contenedor.innerHTML = '<p style="color: var(--primary); font-weight: bold;">✅ No hay solicitudes pendientes. ¡Todo al día!</p>';
+                contenedor.innerHTML = '<p style="color: var(--primary); font-weight: bold;">✅ No hay solicitudes de baja pendientes.</p>';
                 return;
             }
 
             contenedor.innerHTML = '';
             solicitudes.forEach(sol => {
-                const fecha = new Date(sol.fecha_solicitud).toLocaleDateString('es-MX', { year: 'numeric', month: 'short', day: 'numeric' });
-                
+                const fecha = new Date(sol.fecha_solicitud).toLocaleDateString('es-MX', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+                const autorStr = sol.autor || 'Desconocido';
+                const generoStr = sol.genero || 'N/A';
+
                 contenedor.innerHTML += `
                     <div style="background: #09090b; padding: 20px; border-radius: 8px; border: 1px solid #3f3f46; border-left: 4px solid #ef4444; margin-bottom: 15px;">
-                        <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 10px;">
+                        <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 5px;">
                             <div>
                                 <h3 style="margin: 0; color: #ef4444; font-size: 1.1rem;">⚠️ Eliminar ${sol.tipo_contenido.toUpperCase()}</h3>
-                                <h4 style="margin: 5px 0 10px 0; color: white;">${sol.titulo_contenido}</h4>
+                                <h4 style="margin: 5px 0 5px 0; color: white; font-size: 1.2rem;">${sol.titulo_contenido}</h4>
                             </div>
                             <span style="font-size: 0.8rem; color: #777;">${fecha}</span>
                         </div>
+                        <p style="margin: 0 0 10px 0; font-size: 0.9rem; color: #a1a1aa;">👤 Autor: ${autorStr} &nbsp;•&nbsp; 🎵 Género: ${generoStr}</p>
                         <p style="font-size: 0.9rem; margin-bottom: 5px; color: #d4d4d8;"><strong>Motivo:</strong> "${sol.motivo}"</p>
-                        <p style="font-size: 0.8rem; color: #a1a1aa; margin-bottom: 15px;">Solicitado por: <strong>${sol.usuario_solicita}</strong></p>
+                        <p style="font-size: 0.85rem; color: #a1a1aa; margin-bottom: 15px;">Solicitado por el editor: <strong style="color: white;">${sol.usuario_solicita}</strong></p>
                         
                         <div style="display: flex; gap: 10px;">
                             <button onclick="aprobarSolicitud(${sol.id_solicitud}, '${sol.tipo_contenido}', ${sol.id_contenido})" style="background: #ef4444; color: white; border: none; padding: 10px 15px; border-radius: 6px; cursor: pointer; font-weight: bold; flex: 1; transition: 0.3s;" onmouseover="this.style.background='#dc2626'" onmouseout="this.style.background='#ef4444'">✅ Aprobar y Borrar Archivo</button>
@@ -1477,11 +1485,19 @@ function cargarOtrasBandejas() {
     fetch('http://localhost:3000/api/contenido-pendiente').then(res => res.json()).then(items => {
         const cont = document.getElementById('lista-pendientes');
         if(!cont) return;
-        cont.innerHTML = items.length === 0 ? '<p style="color: var(--primary);">✅ No hay contenido pendiente de aprobación.</p>' : '';
+        cont.innerHTML = items.length === 0 ? '<p style="color: var(--primary); font-weight: bold;">✅ No hay contenido pendiente de aprobación.</p>' : '';
         items.forEach(item => {
+            const fechaSubida = new Date(item.fecha_subida).toLocaleDateString('es-MX', { year: 'numeric', month: 'short', day: 'numeric' });
+            
             cont.innerHTML += `
-            <div style="background: #09090b; padding: 15px; border: 1px solid #3f3f46; border-radius: 8px; margin-bottom: 10px;">
-                <p style="margin: 0 0 10px 0;"><strong>${item.tipo.toUpperCase()}:</strong> ${item.titulo}</p>
+            <div style="background: #09090b; padding: 15px; border: 1px solid #3f3f46; border-radius: 8px; margin-bottom: 10px; border-left: 4px solid #f59e0b;">
+                <div style="display: flex; justify-content: space-between;">
+                    <p style="margin: 0 0 5px 0; font-size: 1.1rem;"><strong>${item.tipo.toUpperCase()}:</strong> <span style="color: white;">${item.titulo}</span></p>
+                    <span style="font-size: 0.8rem; color: #777;">${fechaSubida}</span>
+                </div>
+                <p style="margin: 0 0 10px 0; font-size: 0.9rem; color: #a1a1aa;">👤 Autor: ${item.autor} &nbsp;•&nbsp; 🎵 Género: ${item.genero}</p>
+                <p style="margin: 0 0 15px 0; font-size: 0.85rem; color: #d4d4d8;">Subido por el editor: <strong style="color: white;">${item.usuario_subida}</strong></p>
+                
                 <div style="display: flex; gap: 10px;">
                     <button onclick="aprobarContenidoPendiente('${item.tipo}', ${item.id})" style="background:#10b981; color:white; border:none; padding:8px 12px; border-radius:5px; cursor:pointer; flex: 1; font-weight: bold;">✅ Aprobar y Publicar</button>
                     <button onclick="rechazarContenidoPendiente('${item.tipo}', ${item.id})" style="background:#ef4444; color:white; border:none; padding:8px 12px; border-radius:5px; cursor:pointer; flex: 1; font-weight: bold;">❌ Rechazar (Borrar)</button>
@@ -1494,11 +1510,21 @@ function cargarOtrasBandejas() {
     fetch('http://localhost:3000/api/solicitudes-acceso').then(res => res.json()).then(reqs => {
         const cont = document.getElementById('lista-accesos');
         if(!cont) return;
-        cont.innerHTML = reqs.length === 0 ? '<p style="color: var(--primary);">✅ No hay peticiones de acceso.</p>' : '';
+        cont.innerHTML = reqs.length === 0 ? '<p style="color: var(--primary); font-weight: bold;">✅ No hay peticiones de acceso privadas.</p>' : '';
         reqs.forEach(r => {
+            const fechaReq = new Date(r.fecha_solicitud).toLocaleDateString('es-MX', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+            const autorReq = r.autor || 'Desconocido';
+            const generoReq = r.genero || 'N/A';
+
             cont.innerHTML += `
-            <div style="background: #09090b; padding: 15px; border: 1px solid #3f3f46; border-radius: 8px; margin-bottom: 10px;">
-                <p style="margin: 0 0 10px 0;">El usuario <strong>${r.correo_usuario}</strong> solicita ver: <strong style="color:#3b82f6;">${r.titulo_contenido}</strong></p>
+            <div style="background: #09090b; padding: 15px; border: 1px solid #3f3f46; border-radius: 8px; margin-bottom: 10px; border-left: 4px solid #3b82f6;">
+                <div style="display: flex; justify-content: space-between;">
+                    <p style="margin: 0 0 5px 0; font-size: 1rem; color: #d4d4d8;">El usuario <strong style="color: white;">${r.correo_usuario}</strong> solicita ver:</p>
+                    <span style="font-size: 0.8rem; color: #777;">${fechaReq}</span>
+                </div>
+                <p style="margin: 0 0 5px 0; font-size: 1.1rem;"><strong style="color:#3b82f6;">${r.titulo_contenido}</strong> <span style="font-size: 0.8rem; color: #777;">(${r.tipo_contenido.toUpperCase()})</span></p>
+                <p style="margin: 0 0 15px 0; font-size: 0.9rem; color: #a1a1aa;">👤 Autor: ${autorReq} &nbsp;•&nbsp; 🎵 Género: ${generoReq}</p>
+                
                 <div style="display: flex; gap: 10px;">
                     <button onclick="concederAcceso(${r.id_solicitud}, '${r.correo_usuario}', '${r.tipo_contenido}', ${r.id_contenido})" style="background:#3b82f6; color:white; border:none; padding:8px 12px; border-radius:5px; cursor:pointer; flex: 1; font-weight: bold;">🔑 Conceder Acceso</button>
                     <button onclick="denegarAcceso(${r.id_solicitud})" style="background:#3f3f46; color:white; border:none; padding:8px 12px; border-radius:5px; cursor:pointer; flex: 1; font-weight: bold;">🚫 Denegar</button>
