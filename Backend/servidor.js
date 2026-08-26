@@ -240,6 +240,33 @@ app.delete('/api/canciones/:id', (req, res) => {
 });
 
 // ==========================================
+// RUTA: REEMPLAZAR SOLO EL AUDIO DE UNA CANCIÓN DE ÁLBUM (PUT)
+// ==========================================
+app.put('/api/canciones/:id/archivo', upload.single('archivo_nuevo'), (req, res) => {
+    const idCancion = req.params.id;
+
+    if (!req.file) {
+        return res.status(400).json({ mensaje: 'No se recibió ningún archivo nuevo.' });
+    }
+
+    const nuevaUrl = 'http://localhost:3000/uploads/' + req.file.filename;
+    const query = 'UPDATE canciones SET archivo_url = ? WHERE id_cancion = ?';
+
+    conexion.query(query, [nuevaUrl, idCancion], (error, resultado) => {
+        if (error) {
+            console.error("Error al reemplazar el audio de la canción:", error);
+            return res.status(500).json({ mensaje: 'Error al reemplazar la canción.' });
+        }
+
+        if (resultado.affectedRows === 0) {
+            return res.status(404).json({ mensaje: 'Canción no encontrada.' });
+        }
+
+        res.json({ mensaje: '¡Canción reemplazada exitosamente!', nuevaUrl });
+    });
+});
+
+// ==========================================
 // RUTA: ELIMINAR DOCUMENTO (DELETE)
 // ==========================================
 app.delete('/api/documentos/:id', (req, res) => {
@@ -357,7 +384,7 @@ app.get('/api/historial', (req, res) => {
 // ==========================================
 app.put('/api/editar/:tipo/:id', upload.single('archivo_nuevo'), (req, res) => {
     const { tipo, id } = req.params;
-    const { titulo, autor, genero, descripcion, visibilidad } = req.body;
+    const { titulo, autor, genero, descripcion, visibilidad, motivo_edicion, usuario_edita } = req.body;
     
     let tabla = '';
     let idCampo = '';
@@ -394,6 +421,13 @@ app.put('/api/editar/:tipo/:id', upload.single('archivo_nuevo'), (req, res) => {
             console.error("Error al actualizar la base de datos:", err);
             return res.status(500).json({ mensaje: 'Error al intentar guardar los cambios.' });
         }
+
+        // 🔴 NUEVO: Guardamos el historial de la edición en secreto
+        const queryRegistro = 'INSERT INTO registro_ediciones (tipo_contenido, id_contenido, titulo_contenido, motivo_edicion, usuario_edita) VALUES (?, ?, ?, ?, ?)';
+        conexion.query(queryRegistro, [tipo, id, titulo, motivo_edicion || 'Sin especificar', usuario_edita || 'Desconocido'], (errReg) => {
+            if (errReg) console.error("Error silencioso al registrar la bitácora:", errReg);
+        });
+
         res.json({ mensaje: '¡Información y archivo actualizados exitosamente!' });
     });
 });
@@ -448,11 +482,15 @@ app.delete('/api/solicitudes/:id', (req, res) => {
 // RUTAS: APROBACIÓN DE CONTENIDO DE EDITORES
 // ==========================================
 app.get('/api/contenido-pendiente', (req, res) => {
-    // Obtenemos todos los detalles de los editores con UNION
-    const qCanciones = "SELECT id_cancion as id, titulo, 'sencillo' as tipo, autor, genero, usuario_subida, fecha_subida FROM canciones WHERE estado = 'pendiente'";
+    
+    // 🔴 CORRECCIÓN: Filtramos las canciones con un JOIN para que solo salgan los Sencillos y no las pistas de los discos
+    const qCanciones = "SELECT c.id_cancion as id, c.titulo, 'sencillo' as tipo, c.autor, c.genero, c.usuario_subida, c.fecha_subida FROM canciones c JOIN albumes a ON c.id_album = a.id_album WHERE c.estado = 'pendiente' AND a.titulo LIKE '%(Sencillo)%'";
+    
     const qLibros = "SELECT id_documento as id, titulo, 'documento' as tipo, autor, genero, usuario_subida, fecha_subida FROM documentos WHERE estado = 'pendiente'";
+    
     const qAlbumes = "SELECT id_album as id, titulo, 'album' as tipo, autor, genero, usuario_subida, fecha_subida FROM albumes WHERE estado = 'pendiente'";
     
+    // Unimos las tres consultas y se las mandamos a la bandeja
     conexion.query(`${qCanciones} UNION ${qLibros} UNION ${qAlbumes}`, (err, resultados) => {
         if (err) return res.status(500).json({ error: 'Error obteniendo pendientes' });
         res.json(resultados);

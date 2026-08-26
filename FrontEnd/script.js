@@ -72,6 +72,14 @@ function openDetail(titulo, autor, genero, tipo, desc, url_archivo, url_portada,
     document.getElementById('modal-subtitulo').innerText = `${autor} • ${genero}`;
     document.getElementById('modal-descripcion').innerText = desc;
     
+    // 🔴 LA SOLUCIÓN: Limpiamos la caja del tracklist por si quedó basura de un álbum anterior
+    const contenedorTracksLimpio = document.getElementById('modal-tracklist-wrapper');
+    if (contenedorTracksLimpio) contenedorTracksLimpio.innerHTML = '';
+
+    // Los sencillos sí tienen reproductor, así que usan el layout normal (no el de documento)
+    const modalBodySencillo = document.getElementById('modal-body');
+    if (modalBodySencillo) modalBodySencillo.classList.remove('is-doc-mode');
+
     const modalImg = document.getElementById('modal-img');
     if (modalImg && url_portada) modalImg.style.backgroundImage = `url('${url_portada}')`;
     
@@ -93,7 +101,7 @@ function openDetail(titulo, autor, genero, tipo, desc, url_archivo, url_portada,
     if (tieneAccesoTotal) {
         if(previewTag) {
             previewTag.innerHTML = "Acceso Completo habilitado";
-            previewTag.style.color = "#10b981"; 
+            previewTag.style.color = "var(--green-text)"; 
         }
         if(btnFull) btnFull.style.display = "none";
         
@@ -105,7 +113,7 @@ function openDetail(titulo, autor, genero, tipo, desc, url_archivo, url_portada,
     } else {
         if(previewTag) {
             previewTag.innerHTML = "Modo Prueba: <strong>30 segundos disponibles</strong>";
-            previewTag.style.color = "#ef4444"; 
+            previewTag.style.color = "var(--danger-text)"; 
         }
         if(btnDownload) btnDownload.style.display = "none";
 
@@ -182,20 +190,26 @@ function toggleFormFields() {
     const labelUnico = document.getElementById('label-archivo-unico');
     const cajaDisco = document.getElementById('caja-disco');
     const inputArchivo = document.getElementById('input-archivo');
+    const cajaGenero = document.getElementById('caja-genero'); // 🔴 ATRAPAMOS LA CAJA DE GÉNERO
     
     // Escondemos todo por defecto para limpiar la pantalla
     if (cajaUnico) cajaUnico.style.display = 'none';
     if (cajaDisco) cajaDisco.style.display = 'none';
+    if (cajaGenero) cajaGenero.style.display = 'block'; // Por defecto lo mostramos para la música
     
     if (tipo === 'sencillo' && cajaUnico) {
         cajaUnico.style.display = 'block';
         if (labelUnico) labelUnico.innerText = 'Archivo de Audio (MP3 / WAV)';
         if (inputArchivo) inputArchivo.accept = "audio/*";
     } 
-    else if ((tipo === 'libro' || tipo === 'partitura') && cajaUnico) {
-        cajaUnico.style.display = 'block';
-        if (labelUnico) labelUnico.innerText = 'Archivo del Documento (PDF)';
-        if (inputArchivo) inputArchivo.accept = ".pdf";
+    else if ((tipo === 'libro' || tipo === 'partitura')) {
+        if (cajaUnico) {
+            cajaUnico.style.display = 'block';
+            if (labelUnico) labelUnico.innerText = 'Archivo del Documento (PDF)';
+            if (inputArchivo) inputArchivo.accept = ".pdf";
+        }
+        // 🔴 ESCONDEMOS EL GÉNERO MUSICAL PARA DOCUMENTOS
+        if (cajaGenero) cajaGenero.style.display = 'none';
     } 
     else if (tipo === 'disco' && cajaDisco) {
         cajaDisco.style.display = 'block';
@@ -240,28 +254,42 @@ if (formCarga) {
     formCarga.addEventListener('submit', async function(evento) {
         evento.preventDefault(); 
         
+        // 🔴 SEGURO CONTRA ABORTOS Y DOBLE CLIC
+        const botonSubmit = formCarga.querySelector('button[type="submit"]');
+        const textoOriginal = botonSubmit.innerHTML;
+        
+        // Función auxiliar para restaurar el botón si al usuario se le olvidó un archivo
+        const restaurarBoton = (mensajeError) => {
+            botonSubmit.innerHTML = textoOriginal;
+            botonSubmit.disabled = false;
+            if (mensajeError) alert(mensajeError);
+        };
+
+        // Congelamos el botón
+        botonSubmit.innerHTML = 'Subiendo al Acervo... ⏳ (Puede tardar)';
+        botonSubmit.disabled = true;
+        
         console.log("Preparando el archivo para subir...");
         const tipoContenido = document.getElementById('tipo-contenido').value;
         const formData = new FormData();
         
         const tituloPrincipal = document.getElementById('input-titulo').value;
-        const inputDesc = document.getElementById('input-descripcion').value; // <-- NUEVO
+        const inputDesc = document.getElementById('input-descripcion').value; 
         const inputPortada = document.getElementById('input-portada');
         const portada = inputPortada && inputPortada.files.length > 0 ? inputPortada.files[0] : null;
 
-        // 🔴 MAGIA: Decidimos de dónde tomar el valor
         const selectAutor = document.getElementById('input-autor').value;
         const autorFinal = selectAutor === 'nuevo' ? document.getElementById('input-autor-nuevo').value : selectAutor;
 
         const selectGenero = document.getElementById('input-genero').value;
         const generoFinal = selectGenero === 'nuevo' ? document.getElementById('input-genero-nuevo').value : selectGenero;
-        // 🔴 NUEVO: Sacamos quién está logueado en este momento
+        
         const sesionActual = JSON.parse(localStorage.getItem('acervo_sesion'));
         const correoUsuario = sesionActual ? sesionActual.correo : 'Usuario Desconocido';
         const selectVisibilidad = document.getElementById('input-visibilidad');
         const visibilidadFinal = selectVisibilidad ? selectVisibilidad.value : 'publico';
         const esAdmin = document.body.classList.contains('role-admin');
-        const estadoSubida = esAdmin ? 'aprobado' : 'pendiente'; // Admin aprueba directo, editor no.
+        const estadoSubida = esAdmin ? 'aprobado' : 'pendiente'; 
 
         // ---------------------------------------------------------
         // RUTA A: LIBROS Y PARTITURAS
@@ -269,19 +297,20 @@ if (formCarga) {
         if (tipoContenido === 'libro' || tipoContenido === 'partitura') {
             const archivoDocumento = document.getElementById('input-archivo').files[0];
             
-            if (!archivoDocumento) return alert("¡Falta subir el PDF del libro o partitura!");
+            if (!archivoDocumento) return restaurarBoton("¡Falta subir el PDF del libro o partitura!");
+
+            // 🔴 Asignamos un género por defecto para que la BD no se vuelva loca
+            const generoDocumento = tipoContenido === 'partitura' ? 'Partituras' : 'Literatura';
 
             formData.append('titulo', tituloPrincipal);
-            // 🔴 CAMBIO: Le enviamos a Node.js lo que el usuario eligió en el select
             formData.append('tipo_contenido', tipoContenido);
-            // 🔴 NUEVO: Enviamos el autor y la descripción
             formData.append('autor', autorFinal); 
             formData.append('descripcion', inputDesc);
-            formData.append('genero', generoFinal); 
+            formData.append('genero', generoDocumento); // 🔴 Enviamos el automático
             formData.append('usuario_subida', correoUsuario);
             formData.append('archivo_documento', archivoDocumento);
             formData.append('visibilidad', visibilidadFinal);
-            formData.append('estado', estadoSubida); // 🔴 SE AGREGA ESTO
+            formData.append('estado', estadoSubida); 
             if (portada) formData.append('imagen_portada', portada);
 
             try {
@@ -292,7 +321,7 @@ if (formCarga) {
                 location.reload();
             } catch (err) {
                 console.error(err);
-                alert('Error al subir el documento.');
+                restaurarBoton('Error al subir el documento.');
             }
             return;
         }
@@ -303,17 +332,17 @@ if (formCarga) {
         if (tipoContenido === 'sencillo') {
             const audioSencillo = document.getElementById('input-archivo').files[0];
             
-            if (!audioSencillo) return alert("¡Falta subir el archivo de audio del sencillo!");
+            if (!audioSencillo) return restaurarBoton("¡Falta subir el archivo de audio del sencillo!");
 
             formData.append('titulo', tituloPrincipal);
-            formData.append('genero', generoFinal);  // <-- AQUÍ QUITAMOS EL 'Pirekua' FIJO
-            formData.append('usuario_subida', correoUsuario); // <-- LO AGREGAMOS AL ENVÍO
-            formData.append('tipo_contenido', tipoContenido); // <-- ENVIAMOS LA CATEGORÍA
+            formData.append('genero', generoFinal);  
+            formData.append('usuario_subida', correoUsuario); 
+            formData.append('tipo_contenido', tipoContenido); 
             formData.append('archivo_audio', audioSencillo);
-            formData.append('autor', autorFinal); // <-- NUEVO
-            formData.append('descripcion', inputDesc); // <-- NUEVO
+            formData.append('autor', autorFinal); 
+            formData.append('descripcion', inputDesc); 
             formData.append('visibilidad', visibilidadFinal);
-            formData.append('estado', estadoSubida); // 🔴 SE AGREGA ESTO
+            formData.append('estado', estadoSubida); 
             if (portada) formData.append('imagen_portada', portada);
 
             try {
@@ -324,7 +353,7 @@ if (formCarga) {
                 location.reload();
             } catch (err) {
                 console.error(err);
-                alert('Error al subir el sencillo.');
+                restaurarBoton('Error al subir el sencillo.');
             }
             return;
         }
@@ -334,14 +363,12 @@ if (formCarga) {
         // ---------------------------------------------------------
         if (tipoContenido === 'disco') {
             formData.append('titulo_album', tituloPrincipal);
-            formData.append('anio_grabacion', 2026); // Enviamos un año por defecto
-            formData.append('genero', generoFinal);    // Enviamos un género por defecto
-            formData.append('autor', autorFinal);     // Autor del álbum
-            formData.append('descripcion', inputDesc); // Descripción
+            formData.append('anio_grabacion', 2026); 
+            formData.append('genero', generoFinal);    
+            formData.append('autor', autorFinal);     
+            formData.append('descripcion', inputDesc); 
             formData.append('visibilidad', visibilidadFinal);
-            formData.append('estado', estadoSubida); // 🔴 SE AGREGA ESTO
-            
-            // 🔴 ESTA ES LA LÍNEA QUE FALTABA AGREGAR:
+            formData.append('estado', estadoSubida); 
             formData.append('usuario_subida', correoUsuario);
 
             if (portada) formData.append('imagen_portada', portada);
@@ -349,11 +376,11 @@ if (formCarga) {
             const titulos = document.querySelectorAll('.track-titulo');
             const audios = document.querySelectorAll('.track-audio');
             
-            if (titulos.length === 0) return alert("¡Genera al menos las cajas para las canciones!");
+            if (titulos.length === 0) return restaurarBoton("¡Genera al menos las cajas para las canciones!");
 
             for (let i = 0; i < titulos.length; i++) {
                 if (!audios[i] || !audios[i].files[0]) {
-                    return alert(`¡Falta subir el archivo MP3 en el Track ${i + 1}!`);
+                    return restaurarBoton(`¡Falta subir el archivo MP3 en el Track ${i + 1}!`);
                 }
                 
                 formData.append('titulos_canciones', titulos[i].value);
@@ -368,7 +395,7 @@ if (formCarga) {
                 location.reload();
             } catch (error) {
                 console.error(error);
-                alert('Error al subir el álbum.');
+                restaurarBoton('Error al subir el álbum.');
             }
             return;
         }
@@ -403,14 +430,14 @@ function cargarMusicaDesdeBD() {
                 let botonesAdmin = '';
                 if (document.body.classList.contains('role-admin')) {
                     botonesAdmin = `
-                        <div class="admin-only" style="display:flex; gap:5px; margin-top:10px;">
+                        <div class="admin-only card-actions">
                             <button onclick='abrirModalEditar("sencillo", ${objLimpio}, event)' class="btn-action btn-edit">✏️ Editar</button>
                             <button onclick="eliminarCancion(${cancion.id_cancion}, event)" class="btn-action btn-delete">🗑 Eliminar</button>
                         </div>
                     `;
                 } else if (document.body.classList.contains('role-editor')) {
                     botonesAdmin = `
-                        <div class="admin-only" style="display:flex; gap:5px; margin-top:10px;">
+                        <div class="admin-only card-actions">
                             <button onclick='abrirModalEditar("sencillo", ${objLimpio}, event)' class="btn-action btn-edit">✏️ Editar</button>
                             <button onclick="solicitarBaja('canciones', ${cancion.id_cancion}, '${cancion.titulo}', event)" class="btn-action btn-request">⚠️ Solicitar Baja</button>
                         </div>
@@ -432,7 +459,7 @@ function cargarMusicaDesdeBD() {
                     <div class="card-info">
                         <h3>${cancion.titulo}</h3>
                         <p>${cancion.autor || cancion.genero}</p>
-                        <p class="meta-info admin-only" style="font-size: 0.8rem; color: #777;">Subido por: ${subidoPor}<br>Fecha: ${fechaCard}</p>
+                        <p class="meta-info admin-only">Subido por: ${subidoPor}<br>Fecha: ${fechaCard}</p>
                         ${botonesAdmin}
                     </div>
                 `;
@@ -461,25 +488,28 @@ function cargarLibrosDesdeBD() {
                 const isGuest = !localStorage.getItem('acervo_sesion');
                 if (libro.visibilidad === 'privado' && isGuest) return;
 
-                const categoriaReal = libro.nombre_categoria ? libro.nombre_categoria.toLowerCase() : 'libro';
-                const colorBadge = categoriaReal === 'partitura' ? '#f59e0b' : '#3b82f6';
+                // 🔴 CORRECCIÓN DEFINITIVA: Leemos el texto que viene de la BD
+                const nombreCat = libro.nombre_categoria ? libro.nombre_categoria.toLowerCase() : '';
+                const categoriaReal = nombreCat.includes('partitura') ? 'partitura' : 'libro';
+                
+                const claseBadge = categoriaReal === 'partitura' ? 'badge-yellow' : 'badge-blue';
                 const subidoPor = libro.usuario_subida || 'Desconocido';
                 let fechaCard = libro.fecha_subida ? new Date(libro.fecha_subida).toLocaleDateString('es-MX') : 'Desconocida';
-                const candadoIcon = libro.visibilidad === 'privado' ? 'Privado' : '';
+                const candadoIcon = libro.visibilidad === 'privado' ? '🔒' : '';
 
                 const libroLimpio = JSON.stringify(libro).replace(/'/g, "\\'");
 
                 let botonesAdmin = '';
                 if (document.body.classList.contains('role-admin')) {
                     botonesAdmin = `
-                        <div class="admin-only" style="display:flex; gap:5px; margin-top:10px;">
+                        <div class="admin-only card-actions">
                             <button onclick='abrirModalEditar("documento", ${libroLimpio}, event)' class="btn-action btn-edit">✏️ Editar</button>
                             <button onclick="eliminarDocumento(${libro.id_documento}, event)" class="btn-action btn-delete">🗑 Eliminar</button>
                         </div>
                     `;
                 } else if (document.body.classList.contains('role-editor')) {
                     botonesAdmin = `
-                        <div class="admin-only" style="display:flex; gap:5px; margin-top:10px;">
+                        <div class="admin-only card-actions">
                             <button onclick='abrirModalEditar("documento", ${libroLimpio}, event)' class="btn-action btn-edit">✏️ Editar</button>
                             <button onclick="solicitarBaja('documentos', ${libro.id_documento}, '${libro.titulo}', event)" class="btn-action btn-request">⚠️ Solicitar Baja</button>
                         </div>
@@ -494,12 +524,12 @@ function cargarLibrosDesdeBD() {
 
                 tarjeta.innerHTML = `
                     <div class="card-img" style="background-image: url('${libro.portada_url}');" onclick='abrirModalDocumento(${libroLimpio})'>
-                        <span class="badge" style="background-color: ${colorBadge};">${libro.nombre_categoria || 'Documento'} ${candadoIcon}</span>
+                        <span class="badge ${claseBadge}">${libro.nombre_categoria || 'Documento'} ${candadoIcon}</span>
                     </div>
                     <div class="card-info">
                         <h3>${libro.titulo}</h3>
                         <p>${libro.autor || 'Autor desconocido'}</p>
-                        <p class="meta-info admin-only" style="font-size: 0.8rem; color: #777;">Subido por: ${subidoPor}<br>Fecha: ${fechaCard}</p>
+                        <p class="meta-info admin-only">Subido por: ${subidoPor}<br>Fecha: ${fechaCard}</p>
                         ${botonesAdmin}
                     </div>
                 `;
@@ -529,7 +559,16 @@ function abrirModalDocumento(libro) {
     document.getElementById('modal-titulo').innerText = libro.titulo;
     document.getElementById('modal-subtitulo').innerText = `${libro.autor || 'Autor desconocido'} • ${libro.nombre_categoria || 'Documento'}`;
     document.getElementById('modal-descripcion').innerText = libro.descripcion || 'Este documento no tiene una descripción detallada.';
-    
+
+    // Limpiamos cualquier tracklist que haya quedado de un álbum abierto anteriormente
+    const contenedorTracksLimpio = document.getElementById('modal-tracklist-wrapper');
+    if (contenedorTracksLimpio) contenedorTracksLimpio.innerHTML = '';
+
+    // 🔴 Libros y partituras no tienen lista de canciones: activamos el layout
+    // "documento" para que la descripción ocupe todo el espacio que quedaría vacío.
+    const modalBodyDoc = document.getElementById('modal-body');
+    if (modalBodyDoc) modalBodyDoc.classList.add('is-doc-mode');
+
     const modalImg = document.getElementById('modal-img');
     if (modalImg && libro.portada_url) modalImg.style.backgroundImage = `url('${libro.portada_url}')`;
 
@@ -557,7 +596,7 @@ function abrirModalDocumento(libro) {
     if (tieneAccesoTotal) {
         if (previewTag) {
             previewTag.innerHTML = "Acceso Institucional habilitado";
-            previewTag.style.color = "#10b981"; 
+            previewTag.style.color = "var(--green-text)"; 
         }
         if (btnFull) btnFull.style.display = "none"; 
         if (btnDownload) {
@@ -568,7 +607,7 @@ function abrirModalDocumento(libro) {
     } else {
         if (previewTag) {
             previewTag.innerHTML = "Modo Invitado: <strong>Vista previa</strong>";
-            previewTag.style.color = "#ef4444"; 
+            previewTag.style.color = "var(--danger-text)"; 
         }
         if (btnDownload) btnDownload.style.display = "none";
         
@@ -744,14 +783,14 @@ async function cargarAlbumes() {
             let botonesAdmin = '';
             if (document.body.classList.contains('role-admin')) {
                 botonesAdmin = `
-                    <div class="admin-only" style="display:flex; gap:5px; margin-top:10px;">
+                    <div class="admin-only card-actions">
                         <button onclick='abrirModalEditar("album", ${discoLimpio}, event)' class="btn-action btn-edit">✏️ Editar</button>
                         <button onclick="eliminarAlbum(${disco.id_album}, event)" class="btn-action btn-delete">🗑 Eliminar Álbum</button>
                     </div>
                 `;
             } else if (document.body.classList.contains('role-editor')) {
                 botonesAdmin = `
-                    <div class="admin-only" style="display:flex; gap:5px; margin-top:10px;">
+                    <div class="admin-only card-actions">
                         <button onclick='abrirModalEditar("album", ${discoLimpio}, event)' class="btn-action btn-edit">✏️ Editar</button>
                         <button onclick="solicitarBaja('albumes', ${disco.id_album}, '${disco.titulo}', event)" class="btn-action btn-request">⚠️ Solicitar Baja</button>
                     </div>
@@ -761,12 +800,12 @@ async function cargarAlbumes() {
             contenedor.innerHTML += `
                 <div class="card item-biblioteca" data-category="musica" data-genre="${disco.genero || 'all'}" data-author="${disco.autor || 'all'}">
                     <div class="card-img" style="background-image: url('${disco.portada_url}');" onclick='abrirModalAlbum(${discoLimpio})'>
-                        <span class="badge" style="background-color: #059669;">Álbum Completo ${candadoIcon}</span>
+                        <span class="badge badge-green">Álbum Completo ${candadoIcon}</span>
                     </div>
                     <div class="card-info">
                         <h3>${disco.titulo}</h3>
                         <p>${disco.autor || 'Desconocido'}</p>
-                        <p class="meta-info admin-only" style="font-size: 0.8rem; color: #777;">Subido por: ${subidoPor}<br>Fecha: ${fechaCard}</p>
+                        <p class="meta-info admin-only">Subido por: ${subidoPor}<br>Fecha: ${fechaCard}</p>
                         ${botonesAdmin}
                     </div>
                 </div>
@@ -799,6 +838,10 @@ function abrirModalAlbum(disco) {
         modalImg.style.backgroundImage = `url('${disco.portada_url}')`;
     }
 
+    // Los álbumes sí tienen lista de canciones, así que usan el layout normal
+    const modalBodyAlbum = document.getElementById('modal-body');
+    if (modalBodyAlbum) modalBodyAlbum.classList.remove('is-doc-mode');
+
     // Evaluamos quién está intentando ver el disco
     const isRegistered = document.body.classList.contains('role-admin') || 
                          document.body.classList.contains('role-editor') ||
@@ -817,37 +860,37 @@ function abrirModalAlbum(disco) {
     const reproductorGlobal = document.getElementById('main-audio');
     if (reproductorGlobal) reproductorGlobal.dataset.accesoLibre = tieneAccesoEspecial ? 'true' : 'false';
 
-    let tracklistHTML = '<div class="album-tracklist" style="margin-top: 15px;">';
-    
+    let tracklistHTML = '<div class="album-tracklist">';
+
     if (disco.tracks && disco.tracks.length > 0) {
         disco.tracks.forEach((track, index) => {
             // 🔴 Si es invitado, se bloquea después de la pista 1. Si está logueado, puede escuchar las pruebas de todas.
             const bloqueado = isGuest && index > 0;
-            
-            const estilosInteraccion = !bloqueado 
-                ? `cursor: pointer;" onmouseover="this.style.borderColor='#10b981'" onmouseout="this.style.borderColor='#27272a'" onclick="reproducirTrack('${track.archivo_url}')"` 
-                : `opacity: 0.6;"`;
 
-            const botonPlay = !bloqueado 
-                ? `<span style="color: var(--primary); font-size: 0.8rem; font-weight: bold;">▶ Play</span>`
-                : `<span style="color: var(--text-gray); font-size: 0.7rem;">🔒 Inicia sesión para escuchar</span>`;
+            const atributoClick = !bloqueado
+                ? `onclick="reproducirTrack('${track.archivo_url}')"`
+                : '';
+
+            const botonPlay = !bloqueado
+                ? `<span class="track-play-label">▶ Play</span>`
+                : `<span class="track-locked-label">🔒 Inicia sesión para escuchar</span>`;
 
             tracklistHTML += `
-                <div class="track-item-play" style="padding: 12px; background: #09090b; border: 1px solid #27272a; border-radius: 6px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; transition: all 0.2s;" ${estilosInteraccion}>
-                    <span style="color: var(--text-white); font-size: 0.9rem;">
-                        <b style="color: var(--text-gray); margin-right: 10px;">${index + 1}.</b> ${track.titulo}
+                <div class="track-row-flat${bloqueado ? ' is-locked' : ''}" ${atributoClick}>
+                    <span class="track-name">
+                        <b class="track-index">${index + 1}.</b> ${track.titulo}
                     </span>
                     ${botonPlay}
                 </div>
             `;
         });
     } else {
-        tracklistHTML += '<p style="color: var(--text-gray);">Este álbum aún no tiene canciones.</p>';
+        tracklistHTML += '<p class="track-empty">Este álbum aún no tiene canciones.</p>';
     }
     tracklistHTML += '</div>';
-    
-    const contenedorTracks = document.getElementById('modal-descripcion');
-    if (contenedorTracks) contenedorTracks.innerHTML += tracklistHTML;
+
+    const contenedorTracks = document.getElementById('modal-tracklist-wrapper');
+    if (contenedorTracks) contenedorTracks.innerHTML = tracklistHTML;
 
     // 🔴 BOTONES DINÁMICOS DEL ÁLBUM
     const previewTag = document.getElementById('preview-tag');
@@ -868,7 +911,7 @@ function abrirModalAlbum(disco) {
     if (tieneAccesoTotal) {
         if (previewTag) {
             previewTag.innerHTML = "Acceso Completo habilitado";
-            previewTag.style.color = "#10b981"; 
+            previewTag.style.color = "var(--green-text)"; 
         }
         if (btnFull) btnFull.style.display = "none";
         if (btnDownload) {
@@ -879,7 +922,7 @@ function abrirModalAlbum(disco) {
     } else {
         if (previewTag) {
             previewTag.innerHTML = "Modo Prueba: <strong>30 segundos por track</strong>";
-            previewTag.style.color = "#ef4444"; 
+            previewTag.style.color = "var(--danger-text)"; 
         }
         if (btnDownload) btnDownload.style.display = "none";
         
@@ -1324,6 +1367,18 @@ function abrirModalEditar(tipo, objeto, evento) {
         document.getElementById('edit-archivo').value = ''; // Limpiar archivo anterior
     }
 
+    // 🔴 Si es un álbum, mostramos la lista de canciones para poder reemplazarlas una por una
+    const cajaTracks = document.getElementById('caja-edit-tracks');
+    if (cajaTracks) {
+        if (tipo === 'album') {
+            cajaTracks.style.display = 'block';
+            renderizarTracksEdicion(objeto.tracks || []);
+        } else {
+            cajaTracks.style.display = 'none';
+            document.getElementById('lista-edit-tracks').innerHTML = '';
+        }
+    }
+
     const selectAutor = document.getElementById('input-edit-autor');
     if (selectAutor) {
         const opciones = Array.from(selectAutor.options).map(opt => opt.value);
@@ -1353,6 +1408,69 @@ function abrirModalEditar(tipo, objeto, evento) {
 
 function cerrarModalEditar() {
     document.getElementById('modal-edicion').style.display = 'none';
+    const motivoCaja = document.getElementById('edit-motivo');
+    if(motivoCaja) motivoCaja.value = ''; // Limpiamos la caja
+}
+
+// 🔴 NUEVO: Dibuja cada canción del álbum con su nombre original y un botón
+// para reemplazarla por un archivo del dispositivo, sin tocar las demás.
+function renderizarTracksEdicion(tracks) {
+    const contenedor = document.getElementById('lista-edit-tracks');
+    if (!contenedor) return;
+
+    if (!tracks || tracks.length === 0) {
+        contenedor.innerHTML = '<p class="track-empty">Este álbum aún no tiene canciones registradas.</p>';
+        return;
+    }
+
+    contenedor.innerHTML = tracks.map((track, index) => `
+        <div class="edit-track-row" id="track-row-${track.id_cancion}">
+            <span class="edit-track-name"><b>${index + 1}.</b> ${track.titulo}</span>
+            <div class="edit-track-actions">
+                <input type="file" id="file-track-${track.id_cancion}" class="file-input file-input-mini" accept="audio/*">
+                <button type="button" class="btn-action btn-edit" onclick="reemplazarCancionIndividual(${track.id_cancion})">🔁 Reemplazar</button>
+            </div>
+        </div>
+    `).join('');
+}
+
+// 🔴 NUEVO: Sube el archivo elegido para UNA canción específica del álbum y
+// actualiza su audio en el servidor al instante (independiente del formulario).
+async function reemplazarCancionIndividual(idCancion) {
+    const fileInput = document.getElementById(`file-track-${idCancion}`);
+    if (!fileInput || !fileInput.files || fileInput.files.length === 0) {
+        alert('Primero selecciona un archivo de audio para esta canción.');
+        return;
+    }
+
+    const fila = document.getElementById(`track-row-${idCancion}`);
+    const boton = fila ? fila.querySelector('.btn-edit') : null;
+    const textoOriginal = boton ? boton.innerHTML : '';
+    if (boton) {
+        boton.innerHTML = 'Subiendo... ⏳';
+        boton.disabled = true;
+    }
+
+    const formData = new FormData();
+    formData.append('archivo_nuevo', fileInput.files[0]);
+
+    try {
+        const respuesta = await fetch(`http://localhost:3000/api/canciones/${idCancion}/archivo`, {
+            method: 'PUT',
+            body: formData
+        });
+        const data = await respuesta.json();
+        alert(data.mensaje);
+        fileInput.value = '';
+    } catch (error) {
+        console.error('Error al reemplazar la canción:', error);
+        alert('Hubo un error al reemplazar esta canción.');
+    } finally {
+        if (boton) {
+            boton.innerHTML = textoOriginal || '🔁 Reemplazar';
+            boton.disabled = false;
+        }
+    }
 }
 
 // 🔴 ESTA FUNCIÓN HACE QUE EL BOTÓN GUARDE EN LA BASE DE DATOS
@@ -1374,6 +1492,12 @@ async function guardarEdicion(e) {
     formData.append('genero', generoFinal);
     formData.append('descripcion', document.getElementById('edit-descripcion').value);
     formData.append('visibilidad', document.getElementById('edit-visibilidad').value);
+
+    // 🔴 NUEVO: Atrapamos el motivo y quién está logueado
+    const sesionActual = JSON.parse(localStorage.getItem('acervo_sesion'));
+    const usuarioEdita = sesionActual ? sesionActual.correo : 'Usuario Desconocido';
+    formData.append('motivo_edicion', document.getElementById('edit-motivo').value);
+    formData.append('usuario_edita', usuarioEdita);
 
     // 🔴 Si el usuario eligió un archivo nuevo, lo agregamos. Si no, lo ignoramos (opcional).
     const fileInput = document.getElementById('edit-archivo');
@@ -1446,7 +1570,7 @@ function cargarSolicitudes() {
             if (!contenedor) return;
 
             if (solicitudes.length === 0) {
-                contenedor.innerHTML = '<p style="color: var(--primary); font-weight: bold;">✅ No hay solicitudes de baja pendientes.</p>';
+                contenedor.innerHTML = '<p class="empty-state">✅ No hay solicitudes de baja pendientes.</p>';
                 return;
             }
 
@@ -1457,21 +1581,21 @@ function cargarSolicitudes() {
                 const generoStr = sol.genero || 'N/A';
 
                 contenedor.innerHTML += `
-                    <div style="background: #09090b; padding: 20px; border-radius: 8px; border: 1px solid #3f3f46; border-left: 4px solid #ef4444; margin-bottom: 15px;">
-                        <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 5px;">
+                    <div class="queue-card queue-danger">
+                        <div class="queue-card-header">
                             <div>
-                                <h3 style="margin: 0; color: #ef4444; font-size: 1.1rem;">⚠️ Eliminar ${sol.tipo_contenido.toUpperCase()}</h3>
-                                <h4 style="margin: 5px 0 5px 0; color: white; font-size: 1.2rem;">${sol.titulo_contenido}</h4>
+                                <h3 class="queue-card-title">⚠️ Eliminar ${sol.tipo_contenido.toUpperCase()}</h3>
+                                <h4 class="queue-card-subtitle">${sol.titulo_contenido}</h4>
                             </div>
-                            <span style="font-size: 0.8rem; color: #777;">${fecha}</span>
+                            <span class="queue-card-date">${fecha}</span>
                         </div>
-                        <p style="margin: 0 0 10px 0; font-size: 0.9rem; color: #a1a1aa;">👤 Autor: ${autorStr} &nbsp;•&nbsp; 🎵 Género: ${generoStr}</p>
-                        <p style="font-size: 0.9rem; margin-bottom: 5px; color: #d4d4d8;"><strong>Motivo:</strong> "${sol.motivo}"</p>
-                        <p style="font-size: 0.85rem; color: #a1a1aa; margin-bottom: 15px;">Solicitado por el editor: <strong style="color: white;">${sol.usuario_solicita}</strong></p>
-                        
-                        <div style="display: flex; gap: 10px;">
-                            <button onclick="aprobarSolicitud(${sol.id_solicitud}, '${sol.tipo_contenido}', ${sol.id_contenido})" style="background: #ef4444; color: white; border: none; padding: 10px 15px; border-radius: 6px; cursor: pointer; font-weight: bold; flex: 1; transition: 0.3s;" onmouseover="this.style.background='#dc2626'" onmouseout="this.style.background='#ef4444'">✅ Aprobar y Borrar Archivo</button>
-                            <button onclick="rechazarSolicitud(${sol.id_solicitud})" style="background: #3f3f46; color: white; border: none; padding: 10px 15px; border-radius: 6px; cursor: pointer; font-weight: bold; flex: 1; transition: 0.3s;" onmouseover="this.style.background='#52525b'" onmouseout="this.style.background='#3f3f46'">❌ Rechazar Petición</button>
+                        <p class="queue-card-meta">👤 Autor: ${autorStr} &nbsp;•&nbsp; 🎵 Género: ${generoStr}</p>
+                        <p class="queue-card-reason"><strong>Motivo:</strong> "${sol.motivo}"</p>
+                        <p class="queue-card-meta">Solicitado por el editor: <strong>${sol.usuario_solicita}</strong></p>
+
+                        <div class="queue-card-actions">
+                            <button onclick="aprobarSolicitud(${sol.id_solicitud}, '${sol.tipo_contenido}', ${sol.id_contenido})" class="btn-approve">✅ Aprobar y Borrar Archivo</button>
+                            <button onclick="rechazarSolicitud(${sol.id_solicitud})" class="btn-reject">❌ Rechazar Petición</button>
                         </div>
                     </div>
                 `;
@@ -1485,22 +1609,22 @@ function cargarOtrasBandejas() {
     fetch('http://localhost:3000/api/contenido-pendiente').then(res => res.json()).then(items => {
         const cont = document.getElementById('lista-pendientes');
         if(!cont) return;
-        cont.innerHTML = items.length === 0 ? '<p style="color: var(--primary); font-weight: bold;">✅ No hay contenido pendiente de aprobación.</p>' : '';
+        cont.innerHTML = items.length === 0 ? '<p class="empty-state">✅ No hay contenido pendiente de aprobación.</p>' : '';
         items.forEach(item => {
             const fechaSubida = new Date(item.fecha_subida).toLocaleDateString('es-MX', { year: 'numeric', month: 'short', day: 'numeric' });
             
             cont.innerHTML += `
-            <div style="background: #09090b; padding: 15px; border: 1px solid #3f3f46; border-radius: 8px; margin-bottom: 10px; border-left: 4px solid #f59e0b;">
-                <div style="display: flex; justify-content: space-between;">
-                    <p style="margin: 0 0 5px 0; font-size: 1.1rem;"><strong>${item.tipo.toUpperCase()}:</strong> <span style="color: white;">${item.titulo}</span></p>
-                    <span style="font-size: 0.8rem; color: #777;">${fechaSubida}</span>
+            <div class="queue-card queue-warning">
+                <div class="queue-card-header">
+                    <p class="queue-card-subtitle" style="margin:0;"><strong>${item.tipo.toUpperCase()}:</strong> ${item.titulo}</p>
+                    <span class="queue-card-date">${fechaSubida}</span>
                 </div>
-                <p style="margin: 0 0 10px 0; font-size: 0.9rem; color: #a1a1aa;">👤 Autor: ${item.autor} &nbsp;•&nbsp; 🎵 Género: ${item.genero}</p>
-                <p style="margin: 0 0 15px 0; font-size: 0.85rem; color: #d4d4d8;">Subido por el editor: <strong style="color: white;">${item.usuario_subida}</strong></p>
-                
-                <div style="display: flex; gap: 10px;">
-                    <button onclick="aprobarContenidoPendiente('${item.tipo}', ${item.id})" style="background:#10b981; color:white; border:none; padding:8px 12px; border-radius:5px; cursor:pointer; flex: 1; font-weight: bold;">✅ Aprobar y Publicar</button>
-                    <button onclick="rechazarContenidoPendiente('${item.tipo}', ${item.id})" style="background:#ef4444; color:white; border:none; padding:8px 12px; border-radius:5px; cursor:pointer; flex: 1; font-weight: bold;">❌ Rechazar (Borrar)</button>
+                <p class="queue-card-meta">👤 Autor: ${item.autor} &nbsp;•&nbsp; 🎵 Género: ${item.genero}</p>
+                <p class="queue-card-meta">Subido por el editor: <strong>${item.usuario_subida}</strong></p>
+
+                <div class="queue-card-actions">
+                    <button onclick="aprobarContenidoPendiente('${item.tipo}', ${item.id})" class="btn-publish">✅ Aprobar y Publicar</button>
+                    <button onclick="rechazarContenidoPendiente('${item.tipo}', ${item.id})" class="btn-approve">❌ Rechazar (Borrar)</button>
                 </div>
             </div>`;
         });
@@ -1510,24 +1634,27 @@ function cargarOtrasBandejas() {
     fetch('http://localhost:3000/api/solicitudes-acceso').then(res => res.json()).then(reqs => {
         const cont = document.getElementById('lista-accesos');
         if(!cont) return;
-        cont.innerHTML = reqs.length === 0 ? '<p style="color: var(--primary); font-weight: bold;">✅ No hay peticiones de acceso privadas.</p>' : '';
+        cont.innerHTML = reqs.length === 0 ? '<p class="empty-state">✅ No hay peticiones de acceso privadas.</p>' : '';
         reqs.forEach(r => {
             const fechaReq = new Date(r.fecha_solicitud).toLocaleDateString('es-MX', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
             const autorReq = r.autor || 'Desconocido';
             const generoReq = r.genero || 'N/A';
 
             cont.innerHTML += `
-            <div style="background: #09090b; padding: 15px; border: 1px solid #3f3f46; border-radius: 8px; margin-bottom: 10px; border-left: 4px solid #3b82f6;">
-                <div style="display: flex; justify-content: space-between;">
-                    <p style="margin: 0 0 5px 0; font-size: 1rem; color: #d4d4d8;">El usuario <strong style="color: white;">${r.correo_usuario}</strong> solicita ver:</p>
-                    <span style="font-size: 0.8rem; color: #777;">${fechaReq}</span>
+            <div class="queue-card queue-info">
+                <div class="queue-card-header">
+                    <p class="queue-card-meta" style="margin:0;">El usuario <strong>${r.correo_usuario}</strong> solicita ver:</p>
+                    <span class="queue-card-date">${fechaReq}</span>
                 </div>
-                <p style="margin: 0 0 5px 0; font-size: 1.1rem;"><strong style="color:#3b82f6;">${r.titulo_contenido}</strong> <span style="font-size: 0.8rem; color: #777;">(${r.tipo_contenido.toUpperCase()})</span></p>
-                <p style="margin: 0 0 15px 0; font-size: 0.9rem; color: #a1a1aa;">👤 Autor: ${autorReq} &nbsp;•&nbsp; 🎵 Género: ${generoReq}</p>
-                
-                <div style="display: flex; gap: 10px;">
-                    <button onclick="concederAcceso(${r.id_solicitud}, '${r.correo_usuario}', '${r.tipo_contenido}', ${r.id_contenido})" style="background:#3b82f6; color:white; border:none; padding:8px 12px; border-radius:5px; cursor:pointer; flex: 1; font-weight: bold;">🔑 Conceder Acceso</button>
-                    <button onclick="denegarAcceso(${r.id_solicitud})" style="background:#3f3f46; color:white; border:none; padding:8px 12px; border-radius:5px; cursor:pointer; flex: 1; font-weight: bold;">🚫 Denegar</button>
+                <p class="queue-card-subtitle" style="margin: 4px 0 6px;">
+                    <span class="text-highlight-blue">${r.titulo_contenido}</span>
+                    <span class="queue-card-date" style="margin-left: 6px;">(${r.tipo_contenido.toUpperCase()})</span>
+                </p>
+                <p class="queue-card-meta">👤 Autor: ${autorReq} &nbsp;•&nbsp; 🎵 Género: ${generoReq}</p>
+
+                <div class="queue-card-actions">
+                    <button onclick="concederAcceso(${r.id_solicitud}, '${r.correo_usuario}', '${r.tipo_contenido}', ${r.id_contenido})" class="btn-grant">🔑 Conceder Acceso</button>
+                    <button onclick="denegarAcceso(${r.id_solicitud})" class="btn-reject">🚫 Denegar</button>
                 </div>
             </div>`;
         });
