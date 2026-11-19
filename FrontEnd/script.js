@@ -1,7 +1,7 @@
 // ==========================================
 // URL BASE DEL SERVIDOR (cámbiala solo aquí)
 // ==========================================
-const API_BASE = 'http://jucharyecheri.duckdns.org:5500';
+const API_BASE = 'https://jucharyecheri.duckdns.org';
 
 /**
  * Convierte un objeto a JSON seguro para ponerlo dentro de un atributo HTML con comillas simples

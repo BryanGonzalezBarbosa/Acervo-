@@ -8,7 +8,7 @@ const fs = require('fs');
 // ==========================================
 // URL PÚBLICA Y PUERTO (cámbialos solo aquí)
 // ==========================================
-const BASE_URL = 'http://jucharyecheri.duckdns.org:5500';
+const BASE_URL = 'https://jucharyecheri.duckdns.org';
 const PUERTO = process.env.PORT || 5500;
 
 const app = express();
