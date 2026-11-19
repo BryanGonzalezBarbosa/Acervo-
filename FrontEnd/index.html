@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Acervo | Preservando la Música Purépecha</title>
+    <title>Juchari Echeri | Nuestra Tierra, Nuestra Cultura</title>
     <link rel="stylesheet" href="style.css">
     
     <!-- Script oficial de Google para el Login -->
@@ -13,9 +13,26 @@
 <body class="role-admin"> 
     
     <nav class="navbar">
-    <div class="logo">ACERVO<span>.</span></div>
+    <!-- 🔴 El logo/nombre ahora es un botón: también lleva a Inicio, igual que el link "Inicio" -->
+    <a href="#" class="brand" onclick="showSection('inicio'); return false;" aria-label="Ir a Inicio">
+        <div class="uni-logo-wrapper" id="uni-logo-wrapper" style="display:none;">
+            <img id="uni-logo-img" class="uni-logo-img" src="" alt="Logo de la Universidad">
+        </div>
+        <div class="logo">Juchari <span>Echeri</span></div>
+    </a>
     <ul class="nav-links">
         <li><a href="#" onclick="showSection('inicio')">Inicio</a></li>
+
+        <!-- 🔴 NUEVO: DROPDOWN "ACERCA DE" (Quiénes Somos + enlace a Gabinete) -->
+        <li class="nav-dropdown">
+            <a href="#" class="nav-dropdown-toggle" onclick="toggleNavDropdown(event)">
+                Acerca de <span class="dropdown-caret">▾</span>
+            </a>
+            <ul class="nav-dropdown-menu">
+                <li><a href="#" onclick="showSection('sobre'); closeNavDropdown();">Quiénes Somos</a></li>
+                <li><a href="https://umich.mx/gabinete-legal/" target="_blank" rel="noopener noreferrer" onclick="closeNavDropdown();">Gabinete</a></li>
+            </ul>
+        </li>
 
         <!-- Ocultamos Contenido por defecto con style="display: none;" -->
         <li id="nav-contenido" style="display: none;"><a href="#" onclick="showSection('contenido')">Contenido</a></li>
@@ -53,8 +70,8 @@
         <!-- SECCIÓN: INICIO -->
         <section id="inicio" class="content-section">
             <div class="hero">
-                <h1>Preservando la música y cultura Purépecha</h1>
-                <p>Un espacio dedicado a la salvaguarda de nuestras raíces. Explora partituras, audios y textos literarios que mantienen viva la herencia de nuestras comunidades.</p>
+                <h1 id="hero-titulo">Preservando la música y cultura Purépecha</h1>
+                <p id="hero-descripcion">Un espacio dedicado a la salvaguarda de nuestras raíces. Explora partituras, audios y textos literarios que mantienen viva la herencia de nuestras comunidades.</p>
                 
                 <div class="hero-cards">
                     <div class="hero-card" onclick="explorarCategoria('musica')">
@@ -72,7 +89,22 @@
                         <h3>Partituras</h3>
                         <p>Documentos musicales originales</p>
                     </div>
+                    <div class="hero-card" onclick="abrirRadioNicolaita()">
+                        <div class="icon">📻</div>
+                        <h3>Radio Nicolaita</h3>
+                        <p>Escucha la radio de la UMSNH</p>
+                    </div>
                 </div>
+            </div>
+        </section>
+
+        <!-- 🔴 NUEVO: SECCIÓN "QUIÉNES SOMOS" (descripción detallada del proyecto) -->
+        <section id="sobre" class="content-section" style="display:none;">
+            <div class="section-header">
+                <h2>Quiénes Somos</h2>
+            </div>
+            <div class="about-content">
+                <p id="sobre-descripcion">Cargando información...</p>
             </div>
         </section>
 
@@ -197,7 +229,7 @@
                             
                             <!-- Selector de Género -->
                             <div class="input-group" id="caja-genero">
-                                <label>Género Musical</label>
+                                <label id="label-genero">Género Musical</label>
                                 <select id="input-genero" class="select-premium">
                                     <option value="">Selecciona un género...</option>
                                     <!-- JS llenará esto -->
@@ -285,6 +317,48 @@
                 </form>
             </div>
 
+            <!-- 🔴 NUEVO: PERSONALIZACIÓN DEL SITIO (logo institucional y textos de inicio) -->
+            <div class="admin-panel super-admin-only" style="margin-top: 30px;">
+                <header class="admin-header">
+                    <h2>Personalización del Sitio</h2>
+                    <p>Cambia el logo institucional y los textos principales que se muestran en la página de Inicio.</p>
+                </header>
+
+                <div class="form-grid" style="margin-top: 20px;">
+                    <!-- Logo de la universidad -->
+                    <div class="input-group">
+                        <label>Logo de la Universidad</label>
+                        <div class="logo-preview-row">
+                            <img id="preview-logo-actual" src="" alt="Logo actual" class="logo-preview-img" style="display:none;">
+                            <span id="logo-preview-vacio" class="track-empty" style="padding:0;">Sin logo cargado todavía</span>
+                        </div>
+                        <input type="file" id="input-nuevo-logo" class="file-input" accept="image/*" style="margin-top:10px;">
+                        <button type="button" class="btn-primary" style="margin-top:10px;" onclick="actualizarLogoUniversidad()">🖼️ Actualizar Logo</button>
+                    </div>
+
+                    <!-- Texto grande (h1) -->
+                    <div class="input-group">
+                        <label>Texto Grande (Título principal de Inicio)</label>
+                        <input type="text" id="input-hero-titulo" placeholder="Ej: Preservando la música y cultura Purépecha">
+                        <button type="button" class="btn-secondary" style="margin-top:10px;" onclick="actualizarTextoHero('titulo')">✏️ Cambiar Título</button>
+                    </div>
+
+                    <!-- Texto pequeño (párrafo) -->
+                    <div class="input-group">
+                        <label>Texto Pequeño (Descripción de Inicio)</label>
+                        <textarea id="input-hero-descripcion" rows="3" placeholder="Ej: Un espacio dedicado a la salvaguarda de nuestras raíces..."></textarea>
+                        <button type="button" class="btn-secondary" style="margin-top:10px;" onclick="actualizarTextoHero('descripcion')">✏️ Cambiar Descripción</button>
+                    </div>
+
+                    <!-- 🔴 NUEVO: Descripción detallada de "Quiénes Somos" -->
+                    <div class="input-group" style="grid-column: 1 / -1;">
+                        <label>Descripción Detallada (pestaña "Acerca de" → Quiénes Somos)</label>
+                        <textarea id="input-acerca-descripcion" rows="5" placeholder="Describe la historia, misión y objetivo de Juchari Echeri..."></textarea>
+                        <button type="button" class="btn-secondary" style="margin-top:10px;" onclick="actualizarAcercaDescripcion()">✏️ Guardar Descripción</button>
+                    </div>
+                </div>
+            </div>
+
             <!-- 🔴 NUEVO: BANDEJA DE SOLICITUDES -->
             <div class="admin-panel super-admin-only" style="margin-top: 30px;">
                 <header class="admin-header">
@@ -351,6 +425,30 @@
         </section>
 
     </main>
+
+    <!-- 🔴 NUEVO: PIE DE PÁGINA (créditos, derechos reservados y privacidad) -->
+    <!-- Esto es un texto de ejemplo mientras nos mandas el texto definitivo. -->
+    <footer class="site-footer">
+        <div class="footer-inner container">
+            <div class="footer-col">
+                <h4>Juchari Echeri</h4>
+                <p>"Nuestra Tierra": un espacio dedicado a la salvaguarda y difusión de la música, literatura y cultura del pueblo p'urhepecha.</p>
+            </div>
+            <div class="footer-col">
+                <h4>Créditos</h4>
+                <p>Desarrollado por <strong>Bryan Eduardo González Barbosa</strong> y <strong>Emmanuel Arreola Ortiz</strong>, con la colaboración de <strong>Ireri Tsipekua Rojas Próspero</strong>, <strong>Mauricio René Reyes Gutiérrez</strong> y el asesor <strong>Miguel Ángel Villa Álvarez</strong>.</p>
+            </div>
+            <div class="footer-col">
+                <h4>Legal</h4>
+                <ul class="footer-links">
+                    <li><a href="https://www.informacionpublica.umich.mx/dtai/consulta/25-aviso" target="_blank" rel="noopener noreferrer">Aviso de Privacidad</a></li>
+                </ul>
+            </div>
+        </div>
+        <div class="footer-bottom">
+            <p>&copy; 2026 Juchari Echeri. Todos los derechos reservados.</p>
+        </div>
+    </footer>
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
     <script src="script.js"></script>
@@ -422,6 +520,17 @@
                     <small style="color: var(--text-gray); font-size: 0.8rem; display: block; margin-top: 5px;">Deja este campo vacío si no deseas cambiar el archivo original.</small>
                 </div>
 
+                <!-- 🔴 NUEVO: CAMPO DE PORTADA (Opcional, aplica a sencillos, álbumes y documentos) -->
+                <div class="input-group" id="caja-edit-portada">
+                    <label>Imagen de Portada</label>
+                    <div class="logo-preview-row">
+                        <img id="preview-edit-portada" src="" alt="Portada actual" class="logo-preview-img" style="display:none;">
+                        <span id="portada-preview-vacio" class="track-empty" style="padding:0;">Sin portada actual</span>
+                    </div>
+                    <input type="file" id="edit-portada" class="file-input" accept="image/*" style="margin-top:10px;">
+                    <small style="color: var(--text-gray); font-size: 0.8rem; display: block; margin-top: 5px;">Deja este campo vacío si no deseas cambiar la portada actual.</small>
+                </div>
+
                 <!-- 🔴 NUEVO: CANCIONES DEL ÁLBUM (solo visible al editar un álbum) -->
                 <div class="input-group" id="caja-edit-tracks" style="display:none;">
                     <label>Canciones del Álbum</label>
@@ -447,6 +556,6 @@
             </form>
         </div>
     </div>
-    
+
 </body>
 </html>

@@ -1,3 +1,17 @@
+// ==========================================
+// URL BASE DEL SERVIDOR (cámbiala solo aquí)
+// ==========================================
+const API_BASE = 'http://jucharyecheri.duckdns.org:5500';
+
+/**
+ * Convierte un objeto a JSON seguro para ponerlo dentro de un atributo HTML con comillas simples
+ * (onclick='funcion(${...})'). Escapa & y ' como entidades HTML para que un apóstrofe en el
+ * título, la descripción o el nombre de una canción NO rompa el onclick.
+ */
+function jsonParaAtributo(obj) {
+    return JSON.stringify(obj).replace(/&/g, '&amp;').replace(/'/g, '&#39;');
+}
+
 /**
  * 1. NAVEGACIÓN ENTRE SECCIONES
  */
@@ -13,6 +27,32 @@ function showSection(sectionId) {
         window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 }
+
+/**
+ * 1.1 DROPDOWN DE NAVEGACIÓN "ACERCA DE"
+ */
+function toggleNavDropdown(evento) {
+    evento.preventDefault();
+    evento.stopPropagation();
+    const dropdown = evento.currentTarget.closest('.nav-dropdown');
+    if (!dropdown) return;
+
+    document.querySelectorAll('.nav-dropdown.open').forEach(d => {
+        if (d !== dropdown) d.classList.remove('open');
+    });
+    dropdown.classList.toggle('open');
+}
+
+function closeNavDropdown() {
+    document.querySelectorAll('.nav-dropdown.open').forEach(d => d.classList.remove('open'));
+}
+
+// Cierra el dropdown si el usuario hace clic en cualquier otro lugar de la página
+document.addEventListener('click', (evento) => {
+    if (!evento.target.closest('.nav-dropdown')) {
+        closeNavDropdown();
+    }
+});
 
 /**
  * 2. LÓGICA DE FILTRADO (CATEGORÍAS + SELECTS)
@@ -44,6 +84,8 @@ filters.forEach(f => f.addEventListener('click', (e) => {
     const act = document.querySelector('.filter-chip.active');
     if(act) act.classList.remove('active');
     e.target.classList.add('active');
+    // Cada categoría (música/libro/partitura) tiene sus propios autores y géneros
+    if (typeof actualizarFiltros === 'function') actualizarFiltros();
     applyFilters();
 }));
 
@@ -190,29 +232,46 @@ function toggleFormFields() {
     const labelUnico = document.getElementById('label-archivo-unico');
     const cajaDisco = document.getElementById('caja-disco');
     const inputArchivo = document.getElementById('input-archivo');
-    const cajaGenero = document.getElementById('caja-genero'); // 🔴 ATRAPAMOS LA CAJA DE GÉNERO
+    const cajaGenero = document.getElementById('caja-genero');
+    const labelGenero = document.getElementById('label-genero');
     
     // Escondemos todo por defecto para limpiar la pantalla
     if (cajaUnico) cajaUnico.style.display = 'none';
     if (cajaDisco) cajaDisco.style.display = 'none';
-    if (cajaGenero) cajaGenero.style.display = 'block'; // Por defecto lo mostramos para la música
+    if (cajaGenero) cajaGenero.style.display = 'block'; // Lo mostramos siempre: cada tipo tiene su propio género
     
     if (tipo === 'sencillo' && cajaUnico) {
         cajaUnico.style.display = 'block';
         if (labelUnico) labelUnico.innerText = 'Archivo de Audio (MP3 / WAV)';
         if (inputArchivo) inputArchivo.accept = "audio/*";
+        if (labelGenero) labelGenero.innerText = 'Género Musical';
     } 
-    else if ((tipo === 'libro' || tipo === 'partitura')) {
+    else if (tipo === 'libro') {
         if (cajaUnico) {
             cajaUnico.style.display = 'block';
             if (labelUnico) labelUnico.innerText = 'Archivo del Documento (PDF)';
             if (inputArchivo) inputArchivo.accept = ".pdf";
         }
-        // 🔴 ESCONDEMOS EL GÉNERO MUSICAL PARA DOCUMENTOS
-        if (cajaGenero) cajaGenero.style.display = 'none';
-    } 
+        // 🔴 Los libros tienen su propio género literario (Poesía, Historia, Cuento, etc.)
+        if (labelGenero) labelGenero.innerText = 'Género Literario';
+    }
+    else if (tipo === 'partitura') {
+        if (cajaUnico) {
+            cajaUnico.style.display = 'block';
+            if (labelUnico) labelUnico.innerText = 'Archivo del Documento (PDF)';
+            if (inputArchivo) inputArchivo.accept = ".pdf";
+        }
+        // 🔴 Las partituras tienen su propio género/tipo (Pirekua, Son, Abajeño, etc.)
+        if (labelGenero) labelGenero.innerText = 'Género / Tipo de Partitura';
+    }
     else if (tipo === 'disco' && cajaDisco) {
         cajaDisco.style.display = 'block';
+        if (labelGenero) labelGenero.innerText = 'Género Musical';
+    }
+
+    // 🔴 Autores y géneros solo del tipo de contenido seleccionado (música / libro / partitura)
+    if (typeof actualizarAutorGeneroFormularioSubida === 'function') {
+        actualizarAutorGeneroFormularioSubida();
     }
 }
 
@@ -299,14 +358,17 @@ if (formCarga) {
             
             if (!archivoDocumento) return restaurarBoton("¡Falta subir el PDF del libro o partitura!");
 
-            // 🔴 Asignamos un género por defecto para que la BD no se vuelva loca
-            const generoDocumento = tipoContenido === 'partitura' ? 'Partituras' : 'Literatura';
+            // 🔴 Usamos el género elegido por el admin/editor; si por alguna razón
+            // lo dejó vacío, caemos a un valor genérico para no romper la BD.
+            const generoDocumento = generoFinal && generoFinal.trim() !== ''
+                ? generoFinal
+                : (tipoContenido === 'partitura' ? 'Partituras' : 'Literatura');
 
             formData.append('titulo', tituloPrincipal);
             formData.append('tipo_contenido', tipoContenido);
             formData.append('autor', autorFinal); 
             formData.append('descripcion', inputDesc);
-            formData.append('genero', generoDocumento); // 🔴 Enviamos el automático
+            formData.append('genero', generoDocumento);
             formData.append('usuario_subida', correoUsuario);
             formData.append('archivo_documento', archivoDocumento);
             formData.append('visibilidad', visibilidadFinal);
@@ -314,7 +376,7 @@ if (formCarga) {
             if (portada) formData.append('imagen_portada', portada);
 
             try {
-                const res = await fetch('http://localhost:3000/api/subir-libro', { method: 'POST', body: formData });
+                const res = await fetch(API_BASE + '/api/subir-libro', { method: 'POST', body: formData });
                 const data = await res.json();
                 alert(data.mensaje);
                 document.getElementById('form-carga').reset(); 
@@ -346,7 +408,7 @@ if (formCarga) {
             if (portada) formData.append('imagen_portada', portada);
 
             try {
-                const res = await fetch('http://localhost:3000/api/subir-cancion', { method: 'POST', body: formData });
+                const res = await fetch(API_BASE + '/api/subir-cancion', { method: 'POST', body: formData });
                 const data = await res.json();
                 alert(data.mensaje);
                 document.getElementById('form-carga').reset(); 
@@ -388,7 +450,7 @@ if (formCarga) {
             }
 
             try {
-                const respuesta = await fetch('http://localhost:3000/api/subir-album', { method: 'POST', body: formData });
+                const respuesta = await fetch(API_BASE + '/api/subir-album', { method: 'POST', body: formData });
                 const resultado = await respuesta.json();
                 alert(resultado.mensaje);
                 document.getElementById('form-carga').reset(); 
@@ -406,7 +468,7 @@ if (formCarga) {
 // 6. CARGAR DATOS REALES DE LA BASE DE DATOS
 // ==========================================
 function cargarMusicaDesdeBD() {
-    fetch('http://localhost:3000/api/canciones')
+    fetch(API_BASE + '/api/canciones')
         .then(respuesta => respuesta.json())
         .then(canciones => {
             const contenedor = document.getElementById('main-grid');
@@ -424,7 +486,7 @@ function cargarMusicaDesdeBD() {
                 const subidoPor = cancion.usuario_subida || 'Desconocido';
                 let fechaCard = cancion.fecha_subida ? new Date(cancion.fecha_subida).toLocaleDateString('es-MX') : 'Fecha desconocida';
 
-                const objLimpio = JSON.stringify(cancion).replace(/'/g, "\\'");
+                const objLimpio = jsonParaAtributo(cancion);
                 
                 // 🔴 REGLA 2: Botones Dinámicos
                 let botonesAdmin = '';
@@ -474,7 +536,7 @@ function cargarMusicaDesdeBD() {
 // 7. CARGAR LIBROS DESDE LA BASE DE DATOS
 // ==========================================
 function cargarLibrosDesdeBD() {
-    fetch('http://localhost:3000/api/libros')
+    fetch(API_BASE + '/api/libros')
         .then(respuesta => respuesta.json())
         .then(libros => {
             const contenedor = document.getElementById('main-grid');
@@ -497,7 +559,7 @@ function cargarLibrosDesdeBD() {
                 let fechaCard = libro.fecha_subida ? new Date(libro.fecha_subida).toLocaleDateString('es-MX') : 'Desconocida';
                 const candadoIcon = libro.visibilidad === 'privado' ? '🔒' : '';
 
-                const libroLimpio = JSON.stringify(libro).replace(/'/g, "\\'");
+                const libroLimpio = jsonParaAtributo(libro);
 
                 let botonesAdmin = '';
                 if (document.body.classList.contains('role-admin')) {
@@ -653,7 +715,7 @@ async function manejarRespuestaGoogle(respuesta) {
 
     try {
         // 🔴 MAGIA: Le preguntamos al servidor qué rol tiene este correo
-        const resBD = await fetch(`http://localhost:3000/api/usuarios/${datosUsuario.email}`);
+        const resBD = await fetch(`${API_BASE}/api/usuarios/${datosUsuario.email}`);
         const dataBD = await resBD.json();
         
         const rolAsignado = dataBD.rol; // Vendrá 'Administrador', 'Editor', o 'Comun'
@@ -667,7 +729,7 @@ async function manejarRespuestaGoogle(respuesta) {
         }));
         
         // 🔴 Obtenemos los accesos especiales que el admin le haya dado a este usuario
-        const resAccesos = await fetch(`http://localhost:3000/api/mis-accesos/${datosUsuario.email}`);
+        const resAccesos = await fetch(`${API_BASE}/api/mis-accesos/${datosUsuario.email}`);
         const misAccesos = await resAccesos.json();
         localStorage.setItem('acervo_accesos', JSON.stringify(misAccesos));
 
@@ -761,7 +823,7 @@ if (reproductorSeguro) {
 // ==========================================
 async function cargarAlbumes() {
     try {
-        const respuesta = await fetch('http://localhost:3000/api/albumes');
+        const respuesta = await fetch(API_BASE + '/api/albumes');
         const discos = await respuesta.json();
         const contenedor = document.getElementById('main-grid'); 
         if (!contenedor) return;
@@ -778,7 +840,7 @@ async function cargarAlbumes() {
             let fechaCard = disco.fecha_subida ? new Date(disco.fecha_subida).toLocaleDateString('es-MX') : 'Desconocida';
             const candadoIcon = disco.visibilidad === 'privado' ? '🔒' : '';
 
-            const discoLimpio = JSON.stringify(disco).replace(/'/g, "\\'");
+            const discoLimpio = jsonParaAtributo(disco);
             
             let botonesAdmin = '';
             if (document.body.classList.contains('role-admin')) {
@@ -1121,7 +1183,7 @@ async function eliminarCancion(id, evento) {
     if (!confirmacion) return;
 
     try {
-        const respuesta = await fetch(`http://localhost:3000/api/canciones/${id}`, { 
+        const respuesta = await fetch(`${API_BASE}/api/canciones/${id}`, { 
             method: 'DELETE' 
         });
         
@@ -1149,7 +1211,7 @@ if (formRoles) {
         const rol = document.getElementById('input-rol').value;
 
         try {
-            const respuesta = await fetch('http://localhost:3000/api/roles', {
+            const respuesta = await fetch(API_BASE + '/api/roles', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ correo, rol })
@@ -1180,6 +1242,140 @@ function recargarBiblioteca() {
 }
 
 // ==========================================
+// 🔴 NUEVO: PERSONALIZACIÓN DEL SITIO
+// (logo institucional y textos de la página de Inicio, sin tabla nueva en BD)
+// ==========================================
+async function cargarConfiguracionSitio() {
+    try {
+        const respuesta = await fetch(API_BASE + '/api/configuracion');
+        const config = await respuesta.json();
+
+        // --- Logo mostrado arriba del título en Inicio ---
+        const wrapperLogo = document.getElementById('uni-logo-wrapper');
+        const imgLogo = document.getElementById('uni-logo-img');
+        if (config.logo_universidad) {
+            if (imgLogo) imgLogo.src = config.logo_universidad;
+            if (wrapperLogo) wrapperLogo.style.display = 'flex';
+        } else if (wrapperLogo) {
+            wrapperLogo.style.display = 'none';
+        }
+
+        // --- Textos grande y pequeño de Inicio ---
+        const tituloEl = document.getElementById('hero-titulo');
+        const descEl = document.getElementById('hero-descripcion');
+        if (tituloEl && config.hero_titulo) tituloEl.innerText = config.hero_titulo;
+        if (descEl && config.hero_descripcion) descEl.innerText = config.hero_descripcion;
+
+        // --- Descripción detallada de "Quiénes Somos" (pestaña Acerca de) ---
+        const sobreDescEl = document.getElementById('sobre-descripcion');
+        if (sobreDescEl && config.acerca_descripcion) sobreDescEl.innerText = config.acerca_descripcion;
+
+        // --- Precargamos los campos del panel de Gestiones con los valores actuales ---
+        const inputTitulo = document.getElementById('input-hero-titulo');
+        const inputDesc = document.getElementById('input-hero-descripcion');
+        const inputAcercaDesc = document.getElementById('input-acerca-descripcion');
+        if (inputTitulo) inputTitulo.value = config.hero_titulo || '';
+        if (inputDesc) inputDesc.value = config.hero_descripcion || '';
+        if (inputAcercaDesc) inputAcercaDesc.value = config.acerca_descripcion || '';
+
+        // --- Vista previa del logo dentro del panel de Gestiones ---
+        const previewLogo = document.getElementById('preview-logo-actual');
+        const logoVacio = document.getElementById('logo-preview-vacio');
+        if (previewLogo && logoVacio) {
+            if (config.logo_universidad) {
+                previewLogo.src = config.logo_universidad;
+                previewLogo.style.display = 'block';
+                logoVacio.style.display = 'none';
+            } else {
+                previewLogo.style.display = 'none';
+                logoVacio.style.display = 'inline';
+            }
+        }
+    } catch (error) {
+        console.error('Error al cargar la configuración del sitio:', error);
+    }
+}
+
+// Sube y reemplaza el logo institucional (siempre sobrescribe el mismo registro)
+async function actualizarLogoUniversidad() {
+    const fileInput = document.getElementById('input-nuevo-logo');
+    if (!fileInput || !fileInput.files || fileInput.files.length === 0) {
+        alert('Selecciona primero una imagen para el logo.');
+        return;
+    }
+
+    const formData = new FormData();
+    formData.append('logo', fileInput.files[0]);
+
+    try {
+        const respuesta = await fetch(API_BASE + '/api/configuracion/logo', {
+            method: 'PUT',
+            body: formData
+        });
+        const data = await respuesta.json();
+        alert(data.mensaje);
+        fileInput.value = '';
+        cargarConfiguracionSitio();
+    } catch (error) {
+        console.error('Error al actualizar el logo:', error);
+        alert('Hubo un error al actualizar el logo.');
+    }
+}
+
+// Cambia el texto grande (título) o el texto pequeño (descripción) de Inicio
+async function actualizarTextoHero(campo) {
+    const esTitulo = campo === 'titulo';
+    const inputId = esTitulo ? 'input-hero-titulo' : 'input-hero-descripcion';
+    const input = document.getElementById(inputId);
+
+    if (!input || input.value.trim() === '') {
+        alert('Escribe el nuevo texto antes de guardar.');
+        return;
+    }
+
+    const cuerpo = esTitulo
+        ? { hero_titulo: input.value.trim() }
+        : { hero_descripcion: input.value.trim() };
+
+    try {
+        const respuesta = await fetch(API_BASE + '/api/configuracion/textos', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(cuerpo)
+        });
+        const data = await respuesta.json();
+        alert(data.mensaje);
+        cargarConfiguracionSitio();
+    } catch (error) {
+        console.error('Error al actualizar el texto:', error);
+        alert('Hubo un error al actualizar el texto.');
+    }
+}
+
+// Guarda la descripción detallada que se muestra en "Acerca de" → "Quiénes Somos"
+async function actualizarAcercaDescripcion() {
+    const input = document.getElementById('input-acerca-descripcion');
+    if (!input || input.value.trim() === '') {
+        alert('Escribe la descripción antes de guardar.');
+        return;
+    }
+
+    try {
+        const respuesta = await fetch(API_BASE + '/api/configuracion/acerca', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ acerca_descripcion: input.value.trim() })
+        });
+        const data = await respuesta.json();
+        alert(data.mensaje);
+        cargarConfiguracionSitio();
+    } catch (error) {
+        console.error('Error al actualizar la descripción:', error);
+        alert('Hubo un error al actualizar la descripción.');
+    }
+}
+
+// ==========================================
 // REPRODUCIR TRACK ESPECÍFICO DE UN ÁLBUM
 // ==========================================
 function reproducirTrack(urlAudio) {
@@ -1200,7 +1396,7 @@ async function eliminarAlbum(id, evento) {
     if (!confirmacion) return;
 
     try {
-        const respuesta = await fetch(`http://localhost:3000/api/albumes/${id}`, { method: 'DELETE' });
+        const respuesta = await fetch(`${API_BASE}/api/albumes/${id}`, { method: 'DELETE' });
         const data = await respuesta.json();
         alert(data.mensaje);
         location.reload();
@@ -1221,7 +1417,7 @@ async function eliminarDocumento(id, evento) {
     if (!confirmacion) return;
 
     try {
-        const respuesta = await fetch(`http://localhost:3000/api/documentos/${id}`, { 
+        const respuesta = await fetch(`${API_BASE}/api/documentos/${id}`, { 
             method: 'DELETE' 
         });
         
@@ -1236,15 +1432,22 @@ async function eliminarDocumento(id, evento) {
 
 // ==========================================
 // ACTUALIZAR FILTROS Y FORMULARIOS UNIFICADOS
+// 🔴 CADA CATEGORÍA (música / libro / partitura) TIENE SUS PROPIOS
+// AUTORES Y GÉNEROS: ya no se mezclan (antes salían géneros de música
+// como "rock" dentro del filtro de Libros, por ejemplo).
 // ==========================================
-function actualizarFiltros() {
-    // 1. Buscamos todas las tarjetas en la pantalla (Música y Libros)
+
+// Recolecta los autores y géneros únicos de las tarjetas ya cargadas en pantalla,
+// limitando la búsqueda a una categoría específica ('musica', 'libro', 'partitura').
+// Si categoria es 'all' (o no se reconoce), junta todo, igual que antes.
+function obtenerAutoresYGenerosPorCategoria(categoria) {
     const tarjetas = document.querySelectorAll('.item-biblioteca');
     const autoresUnicos = new Set();
     const generosUnicos = new Set();
 
-    // 2. Extraemos autores y géneros de cada tarjeta que exista
     tarjetas.forEach(tarjeta => {
+        if (categoria && categoria !== 'all' && tarjeta.dataset.category !== categoria) return;
+
         if (tarjeta.dataset.author && tarjeta.dataset.author !== 'all') {
             autoresUnicos.add(tarjeta.dataset.author);
         }
@@ -1253,45 +1456,87 @@ function actualizarFiltros() {
         }
     });
 
-    const selectFiltroAutor = document.getElementById('filter-author');
-    const selectFiltroGenero = document.getElementById('filter-genre');
-    const selectInputAutor = document.getElementById('input-autor');
-    const selectInputGenero = document.getElementById('input-genero');
-    const selectEditAutor = document.getElementById('input-edit-autor');
-    const selectEditGenero = document.getElementById('input-edit-genero');
+    return { autoresUnicos, generosUnicos };
+}
 
+// Llena un <select> de autor y uno de género con las opciones de una categoría dada.
+function llenarSelectAutorGenero(selectAutorEl, selectGeneroEl, categoria, opciones = {}) {
+    const { incluirTodos = false, incluirNuevo = false } = opciones;
+    const { autoresUnicos, generosUnicos } = obtenerAutoresYGenerosPorCategoria(categoria);
 
-    if (selectEditAutor) {
-        selectEditAutor.innerHTML = '<option value="">Selecciona un autor...</option>';
-        autoresUnicos.forEach(autor => selectEditAutor.innerHTML += `<option value="${autor}">${autor}</option>`);
-        selectEditAutor.innerHTML += `<option value="nuevo" style="color: var(--primary); font-weight: bold;">➕ Agregar nuevo autor...</option>`;
-    }
-    if (selectEditGenero) {
-        selectEditGenero.innerHTML = '<option value="">Selecciona un género...</option>';
-        generosUnicos.forEach(genero => selectEditGenero.innerHTML += `<option value="${genero}">${genero}</option>`);
-        selectEditGenero.innerHTML += `<option value="nuevo" style="color: var(--primary); font-weight: bold;">➕ Agregar nuevo género...</option>`;
-    }
-    // 3. Llenamos los filtros superiores de búsqueda
-    if (selectFiltroAutor) {
-        selectFiltroAutor.innerHTML = '<option value="all">Todos los Autores</option>';
-        autoresUnicos.forEach(autor => selectFiltroAutor.innerHTML += `<option value="${autor}">${autor}</option>`);
-    }
-    if (selectFiltroGenero) {
-        selectFiltroGenero.innerHTML = '<option value="all">Todos los Géneros</option>';
-        generosUnicos.forEach(genero => selectFiltroGenero.innerHTML += `<option value="${genero}">${genero}</option>`);
+    if (selectAutorEl) {
+        selectAutorEl.innerHTML = incluirTodos
+            ? '<option value="all">Todos los Autores</option>'
+            : '<option value="">Selecciona un autor...</option>';
+        [...autoresUnicos].sort((a, b) => a.localeCompare(b)).forEach(autor => {
+            selectAutorEl.innerHTML += `<option value="${autor}">${autor}</option>`;
+        });
+        if (incluirNuevo) {
+            selectAutorEl.innerHTML += `<option value="nuevo" style="color: var(--primary); font-weight: bold;">➕ Agregar nuevo autor...</option>`;
+        }
     }
 
-    // 4. Llenamos el formulario de subida (Pestaña Edición)
-    if (selectInputAutor) {
-        selectInputAutor.innerHTML = '<option value="">Selecciona un autor...</option>';
-        autoresUnicos.forEach(autor => selectInputAutor.innerHTML += `<option value="${autor}">${autor}</option>`);
-        selectInputAutor.innerHTML += `<option value="nuevo" style="color: var(--primary); font-weight: bold;">➕ Agregar nuevo autor...</option>`;
+    if (selectGeneroEl) {
+        selectGeneroEl.innerHTML = incluirTodos
+            ? '<option value="all">Todos los Géneros</option>'
+            : '<option value="">Selecciona un género...</option>';
+        [...generosUnicos].sort((a, b) => a.localeCompare(b)).forEach(genero => {
+            selectGeneroEl.innerHTML += `<option value="${genero}">${genero}</option>`;
+        });
+        if (incluirNuevo) {
+            selectGeneroEl.innerHTML += `<option value="nuevo" style="color: var(--primary); font-weight: bold;">➕ Agregar nuevo género...</option>`;
+        }
     }
-    if (selectInputGenero) {
-        selectInputGenero.innerHTML = '<option value="">Selecciona un género...</option>';
-        generosUnicos.forEach(genero => selectInputGenero.innerHTML += `<option value="${genero}">${genero}</option>`);
-        selectInputGenero.innerHTML += `<option value="nuevo" style="color: var(--primary); font-weight: bold;">➕ Agregar nuevo género...</option>`;
+}
+
+// A partir del tipo de contenido elegido en el formulario de carga, devuelve
+// a qué categoría de autores/géneros pertenece ('musica', 'libro' o 'partitura').
+function obtenerCategoriaFormularioSubida() {
+    const tipoContenido = document.getElementById('tipo-contenido');
+    const tipo = tipoContenido ? tipoContenido.value : '';
+    if (tipo === 'sencillo' || tipo === 'disco') return 'musica';
+    if (tipo === 'libro') return 'libro';
+    if (tipo === 'partitura') return 'partitura';
+    return 'all'; // Aún no ha elegido tipo: mostramos todo como antes
+}
+
+// A partir del tipo que se está editando ('sencillo', 'album', 'documento') y del
+// objeto original, devuelve la categoría de autores/géneros correspondiente.
+function obtenerCategoriaEdicion(tipo, objeto) {
+    if (tipo === 'sencillo' || tipo === 'album') return 'musica';
+    if (tipo === 'documento') {
+        const nombreCat = (objeto && objeto.nombre_categoria) ? objeto.nombre_categoria.toLowerCase() : '';
+        return nombreCat.includes('partitura') ? 'partitura' : 'libro';
     }
+    return 'all';
+}
+
+// Refresca las opciones de autor/género del formulario de SUBIDA según el
+// tipo de contenido que el usuario tenga seleccionado en ese momento.
+function actualizarAutorGeneroFormularioSubida() {
+    llenarSelectAutorGenero(
+        document.getElementById('input-autor'),
+        document.getElementById('input-genero'),
+        obtenerCategoriaFormularioSubida(),
+        { incluirNuevo: true }
+    );
+}
+
+function actualizarFiltros() {
+    // 1. Filtros superiores de búsqueda (pestaña "Contenido"): dependen de la
+    //    categoría (chip) que esté activa en ese momento.
+    const chipActivo = document.querySelector('.filter-chip.active');
+    const categoriaActiva = chipActivo ? chipActivo.dataset.filter : 'all';
+    llenarSelectAutorGenero(
+        document.getElementById('filter-author'),
+        document.getElementById('filter-genre'),
+        categoriaActiva,
+        { incluirTodos: true }
+    );
+
+    // 2. Formulario de subida (pestaña "Edición"): depende del tipo de
+    //    contenido elegido (sencillo/disco -> música, libro, partitura).
+    actualizarAutorGeneroFormularioSubida();
 }
 
 function explorarCategoria(categoria) {
@@ -1306,6 +1551,11 @@ function explorarCategoria(categoria) {
         chipSeleccionado.classList.add('active');
         applyFilters();
     }
+}
+
+// 🔴 NUEVO: Abre la Radio Nicolaita (UMSNH) en una pestaña nueva
+function abrirRadioNicolaita() {
+    window.open('https://umich.mx/radio-nicolaita/', '_blank');
 }
 
 // ==========================================
@@ -1324,7 +1574,7 @@ async function solicitarBaja(tipo, id, titulo, evento) {
     const usuarioSolicita = sesionActual ? sesionActual.correo : 'Editor Desconocido';
 
     try {
-        const respuesta = await fetch('http://localhost:3000/api/solicitar-eliminacion', {
+        const respuesta = await fetch(API_BASE + '/api/solicitar-eliminacion', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -1367,6 +1617,24 @@ function abrirModalEditar(tipo, objeto, evento) {
         document.getElementById('edit-archivo').value = ''; // Limpiar archivo anterior
     }
 
+    // 🔴 NUEVO: Mostramos la portada actual (si existe) y limpiamos el input de archivo.
+    // Aplica a los 3 tipos: sencillos, álbumes y documentos (libros/partituras).
+    const inputPortada = document.getElementById('edit-portada');
+    if (inputPortada) inputPortada.value = '';
+
+    const previewPortada = document.getElementById('preview-edit-portada');
+    const portadaVacio = document.getElementById('portada-preview-vacio');
+    if (previewPortada && portadaVacio) {
+        if (objeto.portada_url) {
+            previewPortada.src = objeto.portada_url;
+            previewPortada.style.display = 'block';
+            portadaVacio.style.display = 'none';
+        } else {
+            previewPortada.style.display = 'none';
+            portadaVacio.style.display = 'inline';
+        }
+    }
+
     // 🔴 Si es un álbum, mostramos la lista de canciones para poder reemplazarlas una por una
     const cajaTracks = document.getElementById('caja-edit-tracks');
     if (cajaTracks) {
@@ -1378,6 +1646,16 @@ function abrirModalEditar(tipo, objeto, evento) {
             document.getElementById('lista-edit-tracks').innerHTML = '';
         }
     }
+
+    // 🔴 Autores y géneros solo de la misma categoría del contenido que se edita
+    // (música, libro o partitura), para no mezclar catálogos entre secciones.
+    const categoriaEdicion = obtenerCategoriaEdicion(tipo, objeto);
+    llenarSelectAutorGenero(
+        document.getElementById('input-edit-autor'),
+        document.getElementById('input-edit-genero'),
+        categoriaEdicion,
+        { incluirNuevo: true }
+    );
 
     const selectAutor = document.getElementById('input-edit-autor');
     if (selectAutor) {
@@ -1455,7 +1733,7 @@ async function reemplazarCancionIndividual(idCancion) {
     formData.append('archivo_nuevo', fileInput.files[0]);
 
     try {
-        const respuesta = await fetch(`http://localhost:3000/api/canciones/${idCancion}/archivo`, {
+        const respuesta = await fetch(`${API_BASE}/api/canciones/${idCancion}/archivo`, {
             method: 'PUT',
             body: formData
         });
@@ -1504,6 +1782,12 @@ async function guardarEdicion(e) {
     if (fileInput && fileInput.files && fileInput.files.length > 0) {
         formData.append('archivo_nuevo', fileInput.files[0]);
     }
+
+    // 🔴 NUEVO: Si el usuario eligió una portada nueva, la agregamos también (opcional).
+    const fileInputPortada = document.getElementById('edit-portada');
+    if (fileInputPortada && fileInputPortada.files && fileInputPortada.files.length > 0) {
+        formData.append('portada_nueva', fileInputPortada.files[0]);
+    }
     
     try {
         // Bloqueamos el botón mientras sube
@@ -1512,7 +1796,7 @@ async function guardarEdicion(e) {
         botonSubmit.innerHTML = 'Guardando cambios... ⏳';
         botonSubmit.disabled = true;
 
-        const respuesta = await fetch(`http://localhost:3000/api/editar/${tipo}/${id}`, {
+        const respuesta = await fetch(`${API_BASE}/api/editar/${tipo}/${id}`, {
             method: 'PUT',
             body: formData 
         });
@@ -1544,7 +1828,7 @@ async function guardarEdicion(e) {
 async function solicitarAccesoUsuario(tipo, id, titulo) {
     const sesion = JSON.parse(localStorage.getItem('acervo_sesion'));
     try {
-        const res = await fetch('http://localhost:3000/api/solicitar-acceso', {
+        const res = await fetch(API_BASE + '/api/solicitar-acceso', {
             method: 'POST', 
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ correo: sesion.correo, tipo, id, titulo })
@@ -1563,7 +1847,7 @@ function cargarSolicitudes() {
     cargarOtrasBandejas(); 
     
     // Bandeja Original: Solicitudes de Baja (Eliminación)
-    fetch('http://localhost:3000/api/solicitudes')
+    fetch(API_BASE + '/api/solicitudes')
         .then(res => res.json())
         .then(solicitudes => {
             const contenedor = document.getElementById('lista-solicitudes');
@@ -1606,7 +1890,7 @@ function cargarSolicitudes() {
 
 function cargarOtrasBandejas() {
     // 1. Bandeja de Pendientes (De Editores)
-    fetch('http://localhost:3000/api/contenido-pendiente').then(res => res.json()).then(items => {
+    fetch(API_BASE + '/api/contenido-pendiente').then(res => res.json()).then(items => {
         const cont = document.getElementById('lista-pendientes');
         if(!cont) return;
         cont.innerHTML = items.length === 0 ? '<p class="empty-state">✅ No hay contenido pendiente de aprobación.</p>' : '';
@@ -1631,7 +1915,7 @@ function cargarOtrasBandejas() {
     });
 
     // 2. Bandeja de Accesos (De Usuarios Comunes)
-    fetch('http://localhost:3000/api/solicitudes-acceso').then(res => res.json()).then(reqs => {
+    fetch(API_BASE + '/api/solicitudes-acceso').then(res => res.json()).then(reqs => {
         const cont = document.getElementById('lista-accesos');
         if(!cont) return;
         cont.innerHTML = reqs.length === 0 ? '<p class="empty-state">✅ No hay peticiones de acceso privadas.</p>' : '';
@@ -1665,7 +1949,7 @@ function cargarOtrasBandejas() {
 
 async function aprobarContenidoPendiente(tipo, id) {
     if(!confirm("¿Aprobar y hacer público este contenido para todos?")) return;
-    await fetch(`http://localhost:3000/api/aprobar-contenido/${tipo}/${id}`, {method: 'PUT'});
+    await fetch(`${API_BASE}/api/aprobar-contenido/${tipo}/${id}`, {method: 'PUT'});
     alert("¡Contenido aprobado!");
     location.reload();
 }
@@ -1673,13 +1957,13 @@ async function aprobarContenidoPendiente(tipo, id) {
 async function rechazarContenidoPendiente(tipo, id) {
     if(!confirm("¿Rechazar y borrar definitivamente este contenido subido por el editor?")) return;
     const ruta = tipo === 'sencillo' ? 'canciones' : tipo === 'album' ? 'albumes' : 'documentos';
-    await fetch(`http://localhost:3000/api/${ruta}/${id}`, {method: 'DELETE'});
+    await fetch(`${API_BASE}/api/${ruta}/${id}`, {method: 'DELETE'});
     alert("Contenido rechazado y eliminado.");
     location.reload();
 }
 
 async function concederAcceso(idSolicitud, correo, tipo, idContenido) {
-    await fetch('http://localhost:3000/api/conceder-acceso', {
+    await fetch(API_BASE + '/api/conceder-acceso', {
         method:'POST', headers:{'Content-Type':'application/json'}, 
         body: JSON.stringify({id_solicitud: idSolicitud, correo, tipo, id_contenido: idContenido})
     });
@@ -1689,7 +1973,7 @@ async function concederAcceso(idSolicitud, correo, tipo, idContenido) {
 
 async function denegarAcceso(idSolicitud) {
     if(!confirm("¿Denegar el acceso a este usuario? (La petición desaparecerá de tu bandeja)")) return;
-    await fetch(`http://localhost:3000/api/solicitudes-acceso/${idSolicitud}`, {method: 'DELETE'});
+    await fetch(`${API_BASE}/api/solicitudes-acceso/${idSolicitud}`, {method: 'DELETE'});
     alert("Solicitud denegada exitosamente.");
     location.reload();
 }
@@ -1698,8 +1982,8 @@ async function aprobarSolicitud(idSolicitud, tipo, idContenido) {
     const confirmar = confirm("¿Estás seguro de APROBAR esta baja? El archivo se eliminará definitivamente del Acervo.");
     if (!confirmar) return;
     try {
-        await fetch(`http://localhost:3000/api/${tipo}/${idContenido}`, { method: 'DELETE' });
-        await fetch(`http://localhost:3000/api/solicitudes/${idSolicitud}`, { method: 'DELETE' });
+        await fetch(`${API_BASE}/api/${tipo}/${idContenido}`, { method: 'DELETE' });
+        await fetch(`${API_BASE}/api/solicitudes/${idSolicitud}`, { method: 'DELETE' });
         alert("Contenido eliminado exitosamente. La bandeja se ha actualizado.");
         location.reload();
     } catch (error) {
@@ -1712,7 +1996,7 @@ async function rechazarSolicitud(idSolicitud) {
     const confirmar = confirm("¿Deseas RECHAZAR esta petición de baja? El archivo seguirá publicado.");
     if (!confirmar) return;
     try {
-        await fetch(`http://localhost:3000/api/solicitudes/${idSolicitud}`, { method: 'DELETE' });
+        await fetch(`${API_BASE}/api/solicitudes/${idSolicitud}`, { method: 'DELETE' });
         location.reload();
     } catch (error) {
         console.error("Error:", error);
@@ -1721,3 +2005,4 @@ async function rechazarSolicitud(idSolicitud) {
 }
 
 verificarSesionActiva(); // <-- Dispara la comprobación de memoria
+cargarConfiguracionSitio(); // <-- Carga el logo institucional y los textos de Inicio

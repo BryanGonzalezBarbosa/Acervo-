@@ -3,11 +3,32 @@ const mysql = require('mysql2');
 const cors = require('cors');
 const multer = require('multer');
 const path = require('path');
+const fs = require('fs');
+
+// ==========================================
+// URL PÚBLICA Y PUERTO (cámbialos solo aquí)
+// ==========================================
+const BASE_URL = 'http://jucharyecheri.duckdns.org:5500';
+const PUERTO = process.env.PORT || 5500;
 
 const app = express();
 app.use(cors());
 app.use(express.json());
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+
+// Sirve también la página (index.html, style.css, script.js) desde la misma URL.
+// Busca la carpeta FrontEnd junto a este archivo o un nivel arriba.
+const carpetasFront = [
+    path.join(__dirname, 'FrontEnd'),
+    path.join(__dirname, '..', 'FrontEnd')
+];
+const carpetaFront = carpetasFront.find(c => fs.existsSync(path.join(c, 'index.html')));
+if (carpetaFront) {
+    app.use(express.static(carpetaFront));
+    console.log('Sirviendo la página desde:', carpetaFront);
+} else {
+    console.log('⚠️ No se encontró la carpeta FrontEnd con index.html; solo se sirve la API.');
+}
 
 // Configuración de Multer
 const storage = multer.diskStorage({
@@ -20,6 +41,36 @@ const storage = multer.diskStorage({
 });
 const upload = multer({ storage: storage });
 
+// ==========================================
+// CONFIGURACIÓN GENERAL DEL SITIO (logo institucional y textos de inicio)
+// Se guarda en un archivo JSON en disco para NO necesitar una tabla nueva
+// en la base de datos.
+// ==========================================
+const RUTA_CONFIGURACION = path.join(__dirname, 'configuracion.json');
+const configuracionPorDefecto = {
+    logo_universidad: '',
+    hero_titulo: 'Juchari Echeri: Nuestra Tierra, Nuestra Cultura',
+    hero_descripcion: 'La plataforma que conserva, cataloga y difunde el acervo cultural del pueblo p\'urhepecha: pirekuas, sones, abajeños, partituras y textos que mantienen viva la herencia de nuestras comunidades.',
+    acerca_descripcion: 'Juchari Echeri —que en lengua p\'urhepecha significa "Nuestra Tierra"— es una plataforma digital de acceso abierto dedicada a conservar, catalogar y difundir el acervo cultural producido por el otrora Centro de Investigación de la Cultura P\'urhepecha (CICP) de la Universidad Michoacana de San Nicolás de Hidalgo.\n\nFundado en 1979 por el Dr. Ireneo Rojas Hernández, bajo el Convenio de Rescate y Estudio de la Cultura P\'urhepecha firmado entre la Dirección General de Culturas Populares, la Secretaría de Educación Pública, la UMSNH y la asociación K\'unguarhekua P\'urhecheri A.C., el CICP dedicó más de tres décadas a la investigación, el rescate y la difusión de la etnomusicología, la lengua, la historia oral, las tradiciones y el arte del pueblo p\'urhepecha. Gran parte de ese trabajo quedó registrado en soportes analógicos —papel, casetes y discos compactos— que hoy enfrentan un riesgo crítico de deterioro y pérdida.\n\nEste proyecto nace para responder a ese riesgo: un repositorio digital estructurado en tres módulos. Un archivo sonoro con pirekuas, sones y abajeños digitalizados; una biblioteca etnomusicológica con los libros, cuadernos y documentos editados por el Centro; y un módulo de enseñanza y fortalecimiento de la lengua p\'urhepecha, pensado para acercar este patrimonio a estudiantes, docentes, investigadores y al público en general.\n\nJuchari Echeri fue desarrollado por estudiantes de Ingeniería en Computación de la Facultad de Ingeniería Eléctrica de la UMSNH, en diálogo con profesores de la Facultad de Bellas Artes dedicados al estudio de la cultura p\'urhepecha. Su diseño contempla criterios éticos para el manejo de contenidos sensibles, el reconocimiento de autorías colectivas y distintos niveles de acceso, ya que no todo el material puede ser de consulta completamente abierta.'
+};
+
+function leerConfiguracion() {
+    try {
+        if (!fs.existsSync(RUTA_CONFIGURACION)) {
+            fs.writeFileSync(RUTA_CONFIGURACION, JSON.stringify(configuracionPorDefecto, null, 2));
+        }
+        const contenido = fs.readFileSync(RUTA_CONFIGURACION, 'utf-8');
+        return { ...configuracionPorDefecto, ...JSON.parse(contenido) };
+    } catch (error) {
+        console.error('Error al leer configuracion.json:', error);
+        return { ...configuracionPorDefecto };
+    }
+}
+
+function guardarConfiguracion(nuevaConfig) {
+    fs.writeFileSync(RUTA_CONFIGURACION, JSON.stringify(nuevaConfig, null, 2));
+}
+
 // Conexión a MySQL
 const conexion = mysql.createConnection({
     host: 'localhost',
@@ -30,7 +81,7 @@ const conexion = mysql.createConnection({
 
 conexion.connect((error) => {
     if (error) console.error('Error conectando a BD:', error);
-    else console.log('¡Conectado exitosamente a la base de datos purépecha!');
+    else console.log('Conectado exitosamente a la base de datos');
 });
 
 // ==========================================
@@ -66,10 +117,10 @@ app.post('/api/subir-cancion', upload.fields([
 
     if (!req.files['archivo_audio']) return res.status(400).json({ mensaje: '¡Falta el audio!' });
     
-    const urlAudio = 'http://localhost:3000/uploads/' + req.files['archivo_audio'][0].filename;
+    const urlAudio = BASE_URL + '/uploads/' + req.files['archivo_audio'][0].filename;
     let urlPortada = 'https://placehold.co/400x400/10b981/ffffff?text=Sin+Portada';
     if (req.files['imagen_portada']) {
-        urlPortada = 'http://localhost:3000/uploads/' + req.files['imagen_portada'][0].filename;
+        urlPortada = BASE_URL + '/uploads/' + req.files['imagen_portada'][0].filename;
     }
 
     const nombreAlbum = titulo + " (Sencillo)";
@@ -99,9 +150,9 @@ app.post('/api/subir-libro', upload.fields([
     const { titulo, tipo_contenido, autor, descripcion, genero, usuario_subida, visibilidad, estado } = req.body;
     
     if (!req.files['archivo_documento']) return res.status(400).json({ mensaje: '¡Falta el PDF!' });
-    const urlPdf = 'http://localhost:3000/uploads/' + req.files['archivo_documento'][0].filename;
+    const urlPdf = BASE_URL + '/uploads/' + req.files['archivo_documento'][0].filename;
     let urlPortada = 'https://placehold.co/400x400/3b82f6/ffffff?text=Libro+Sin+Portada';
-    if (req.files['imagen_portada']) urlPortada = 'http://localhost:3000/uploads/' + req.files['imagen_portada'][0].filename;
+    if (req.files['imagen_portada']) urlPortada = BASE_URL + '/uploads/' + req.files['imagen_portada'][0].filename;
 
     let idCategoria = tipo_contenido === 'partitura' ? 2 : 1; 
     const anioActual = new Date().getFullYear();
@@ -146,7 +197,7 @@ app.post('/api/subir-album', upload.fields([
 
     let urlPortada = 'https://placehold.co/400x400/10b981/ffffff?text=Disco+Sin+Portada';
     if (req.files['imagen_portada']) {
-        urlPortada = 'http://localhost:3000/uploads/' + req.files['imagen_portada'][0].filename;
+        urlPortada = BASE_URL + '/uploads/' + req.files['imagen_portada'][0].filename;
     }
 
     const anioActual = new Date().getFullYear();
@@ -175,7 +226,7 @@ app.post('/api/subir-album', upload.fields([
         archivosDeAudio.forEach((archivo, index) => {
             const tituloRola = Array.isArray(titulos_canciones) ? titulos_canciones[index] : titulos_canciones;
             const duracionRola = '00:00'; // Placeholder, ya que no estamos recibiendo la duración real
-            const urlAudio = 'http://localhost:3000/uploads/' + archivo.filename;
+            const urlAudio = BASE_URL + '/uploads/' + archivo.filename;
 
             const queryCancion = 'INSERT INTO canciones (titulo, duracion, genero, archivo_url, id_album, autor, usuario_subida, visibilidad, estado) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)';
             
@@ -249,7 +300,7 @@ app.put('/api/canciones/:id/archivo', upload.single('archivo_nuevo'), (req, res)
         return res.status(400).json({ mensaje: 'No se recibió ningún archivo nuevo.' });
     }
 
-    const nuevaUrl = 'http://localhost:3000/uploads/' + req.file.filename;
+    const nuevaUrl = BASE_URL + '/uploads/' + req.file.filename;
     const query = 'UPDATE canciones SET archivo_url = ? WHERE id_cancion = ?';
 
     conexion.query(query, [nuevaUrl, idCancion], (error, resultado) => {
@@ -263,6 +314,71 @@ app.put('/api/canciones/:id/archivo', upload.single('archivo_nuevo'), (req, res)
         }
 
         res.json({ mensaje: '¡Canción reemplazada exitosamente!', nuevaUrl });
+    });
+});
+
+// ==========================================
+// RUTAS: CONFIGURACIÓN GENERAL DEL SITIO
+// (logo institucional y textos de la página de inicio)
+// ==========================================
+
+// Obtener la configuración actual
+app.get('/api/configuracion', (req, res) => {
+    res.json(leerConfiguracion());
+});
+
+// Reemplazar el logo de la universidad
+app.put('/api/configuracion/logo', upload.single('logo'), (req, res) => {
+    if (!req.file) {
+        return res.status(400).json({ mensaje: 'No se recibió ninguna imagen para el logo.' });
+    }
+
+    const config = leerConfiguracion();
+    config.logo_universidad = BASE_URL + '/uploads/' + req.file.filename;
+    guardarConfiguracion(config);
+
+    res.json({ mensaje: '¡Logo de la universidad actualizado exitosamente!', logo_universidad: config.logo_universidad });
+});
+
+// Cambiar el título grande y/o la descripción pequeña del inicio
+app.put('/api/configuracion/textos', (req, res) => {
+    const { hero_titulo, hero_descripcion } = req.body;
+
+    if ((hero_titulo === undefined || hero_titulo === null) && (hero_descripcion === undefined || hero_descripcion === null)) {
+        return res.status(400).json({ mensaje: 'No se envió ningún texto para actualizar.' });
+    }
+
+    const config = leerConfiguracion();
+    if (typeof hero_titulo === 'string' && hero_titulo.trim() !== '') {
+        config.hero_titulo = hero_titulo.trim();
+    }
+    if (typeof hero_descripcion === 'string' && hero_descripcion.trim() !== '') {
+        config.hero_descripcion = hero_descripcion.trim();
+    }
+    guardarConfiguracion(config);
+
+    res.json({
+        mensaje: '¡Textos de inicio actualizados exitosamente!',
+        hero_titulo: config.hero_titulo,
+        hero_descripcion: config.hero_descripcion
+    });
+});
+
+// Cambiar la descripción detallada de "Acerca de" (Quiénes Somos)
+app.put('/api/configuracion/acerca', (req, res) => {
+    const { acerca_descripcion } = req.body;
+
+    if (typeof acerca_descripcion !== 'string' || acerca_descripcion.trim() === '') {
+        return res.status(400).json({ mensaje: 'No se envió ninguna descripción para actualizar.' });
+    }
+
+    const config = leerConfiguracion();
+    config.acerca_descripcion = acerca_descripcion.trim();
+    guardarConfiguracion(config);
+
+    res.json({
+        mensaje: '¡Descripción de "Acerca de" actualizada exitosamente!',
+        acerca_descripcion: config.acerca_descripcion
     });
 });
 
@@ -382,7 +498,10 @@ app.get('/api/historial', (req, res) => {
 // ==========================================
 // RUTA: EDITAR METADATOS Y ARCHIVO (PUT)
 // ==========================================
-app.put('/api/editar/:tipo/:id', upload.single('archivo_nuevo'), (req, res) => {
+app.put('/api/editar/:tipo/:id', upload.fields([
+    { name: 'archivo_nuevo', maxCount: 1 },
+    { name: 'portada_nueva', maxCount: 1 }
+]), (req, res) => {
     const { tipo, id } = req.params;
     const { titulo, autor, genero, descripcion, visibilidad, motivo_edicion, usuario_edita } = req.body;
     
@@ -403,14 +522,26 @@ app.put('/api/editar/:tipo/:id', upload.single('archivo_nuevo'), (req, res) => {
         return res.status(400).json({ mensaje: 'Tipo de contenido no válido' });
     }
 
+    const archivoNuevo = (req.files && req.files['archivo_nuevo']) ? req.files['archivo_nuevo'][0] : null;
+    const portadaNueva = (req.files && req.files['portada_nueva']) ? req.files['portada_nueva'][0] : null;
+
     let query = `UPDATE ${tabla} SET titulo = ?, autor = ?, genero = ?, descripcion = ?, visibilidad = ?`;
     let params = [titulo, autor, genero, descripcion, visibilidad];
 
     // 🔴 Si el usuario subió un archivo nuevo para reemplazarlo, lo agregamos a la consulta
-    if (req.file) {
-        const nuevaUrl = 'http://localhost:3000/uploads/' + req.file.filename;
+    if (archivoNuevo) {
+        const nuevaUrl = BASE_URL + '/uploads/' + archivoNuevo.filename;
         query += `, archivo_url = ?`;
         params.push(nuevaUrl);
+    }
+
+    // 🔴 NUEVO: Portada nueva. En "álbum" y "documento" la columna portada_url vive
+    // en la misma tabla, así que se actualiza junto con todo lo demás. En "sencillo"
+    // la portada en realidad vive en el álbum invisible que se creó junto con la
+    // canción, así que esa la actualizamos aparte (más abajo).
+    if (portadaNueva && tipo !== 'sencillo') {
+        query += `, portada_url = ?`;
+        params.push(BASE_URL + '/uploads/' + portadaNueva.filename);
     }
 
     query += ` WHERE ${idCampo} = ?`;
@@ -422,13 +553,27 @@ app.put('/api/editar/:tipo/:id', upload.single('archivo_nuevo'), (req, res) => {
             return res.status(500).json({ mensaje: 'Error al intentar guardar los cambios.' });
         }
 
-        // 🔴 NUEVO: Guardamos el historial de la edición en secreto
-        const queryRegistro = 'INSERT INTO registro_ediciones (tipo_contenido, id_contenido, titulo_contenido, motivo_edicion, usuario_edita) VALUES (?, ?, ?, ?, ?)';
-        conexion.query(queryRegistro, [tipo, id, titulo, motivo_edicion || 'Sin especificar', usuario_edita || 'Desconocido'], (errReg) => {
-            if (errReg) console.error("Error silencioso al registrar la bitácora:", errReg);
-        });
+        function registrarYResponder() {
+            // 🔴 NUEVO: Guardamos el historial de la edición en secreto
+            const queryRegistro = 'INSERT INTO registro_ediciones (tipo_contenido, id_contenido, titulo_contenido, motivo_edicion, usuario_edita) VALUES (?, ?, ?, ?, ?)';
+            conexion.query(queryRegistro, [tipo, id, titulo, motivo_edicion || 'Sin especificar', usuario_edita || 'Desconocido'], (errReg) => {
+                if (errReg) console.error("Error silencioso al registrar la bitácora:", errReg);
+            });
 
-        res.json({ mensaje: '¡Información y archivo actualizados exitosamente!' });
+            res.json({ mensaje: '¡Información y archivo actualizados exitosamente!' });
+        }
+
+        // 🔴 Caso especial: portada de un "sencillo" -> se actualiza en su álbum asociado
+        if (portadaNueva && tipo === 'sencillo') {
+            const nuevaPortadaUrl = BASE_URL + '/uploads/' + portadaNueva.filename;
+            const queryPortadaSencillo = 'UPDATE albumes SET portada_url = ? WHERE id_album = (SELECT id_album FROM canciones WHERE id_cancion = ?)';
+            conexion.query(queryPortadaSencillo, [nuevaPortadaUrl, id], (errPortada) => {
+                if (errPortada) console.error("Error al actualizar la portada del sencillo:", errPortada);
+                registrarYResponder();
+            });
+        } else {
+            registrarYResponder();
+        }
     });
 });
 
@@ -566,7 +711,6 @@ app.get('/api/mis-accesos/:correo', (req, res) => {
     });
 });
 
-const PUERTO = 3000;
 app.listen(PUERTO, () => {
-    console.log(`Servidor corriendo al cien en http://localhost:${PUERTO}`);
+    console.log(`Servidor encendido en ${BASE_URL} (puerto ${PUERTO})`);
 });

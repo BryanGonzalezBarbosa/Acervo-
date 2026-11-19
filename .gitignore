@@ -1,6 +1,14 @@
-# Ignorar dependencias de Node
+# Dependencias y archivos pesados
 node_modules/
+uploads/
+*.zip
 
-# Ignorar archivos subidos por usuarios
-Backend/uploads/Backend/node_modules/
-Backend/uploads/
+# Carpetas viejas y de configuración local
+ey/
+servidor/
+Imagenes_AcervoCentroInvesPurhepecha/
+.vscode/
+
+# Dumps viejos de la base de datos
+bdd.sql
+dump-archivo_purepecha-202610121221.sql

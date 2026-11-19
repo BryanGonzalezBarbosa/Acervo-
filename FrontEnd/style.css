@@ -91,10 +91,11 @@ body {
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     background-color: var(--bg-body);
     background-image:
-        radial-gradient(circle at 6% 10%, rgba(16, 185, 129, 0.16) 0%, transparent 30%),
-        radial-gradient(circle at 96% 8%, rgba(8, 145, 178, 0.18) 0%, transparent 32%),
-        radial-gradient(circle at 90% 95%, rgba(245, 158, 11, 0.14) 0%, transparent 32%),
-        radial-gradient(circle at 4% 92%, rgba(139, 92, 246, 0.2) 0%, transparent 34%);
+        radial-gradient(circle at 8% 10%, rgba(16, 185, 129, 0.24) 0%, transparent 42%),
+        radial-gradient(circle at 94% 6%, rgba(8, 145, 178, 0.26) 0%, transparent 44%),
+        radial-gradient(circle at 88% 94%, rgba(245, 158, 11, 0.22) 0%, transparent 44%),
+        radial-gradient(circle at 6% 92%, rgba(139, 92, 246, 0.28) 0%, transparent 46%),
+        radial-gradient(circle at 50% 45%, rgba(139, 92, 246, 0.08) 0%, transparent 60%);
     background-attachment: fixed;
     color: var(--text-main);
     margin: 0;
@@ -165,7 +166,8 @@ textarea:focus-visible,
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 1rem 6%;
+    padding: 0.85rem 6%;
+    min-height: 48px;
     background: rgba(28, 27, 32, 0.85);
     backdrop-filter: blur(10px);
     position: sticky;
@@ -176,16 +178,32 @@ textarea:focus-visible,
 }
 
 .logo {
-    font-size: 1.5rem;
+    font-size: clamp(1.05rem, 2.4vw, 1.5rem);
     font-weight: 800;
     letter-spacing: -1px;
     color: var(--text-main);
+    white-space: nowrap;
 }
 
 .logo span {
     display: inline-block;
     color: var(--purple-text);
     animation: colorCycle 6s ease-in-out infinite;
+}
+
+/* Agrupa el logo institucional (opcional) junto al nombre "Juchari Echeri" */
+/* 🔴 Ahora es un <a>, así que también funciona como botón hacia Inicio */
+.brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    text-decoration: none;
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.brand:hover {
+    opacity: 0.85;
 }
 
 .nav-links {
@@ -228,17 +246,77 @@ textarea:focus-visible,
     width: 100%;
 }
 
+/* --- Dropdown "Acerca de" --- */
+.nav-dropdown {
+    position: relative;
+}
+
+.nav-dropdown-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    cursor: pointer;
+}
+
+.dropdown-caret {
+    font-size: 0.7rem;
+    transition: var(--transition);
+    display: inline-block;
+}
+
+.nav-dropdown.open .dropdown-caret {
+    transform: rotate(180deg);
+}
+
+.nav-dropdown-menu {
+    list-style: none;
+    margin: 0;
+    padding: 8px;
+    position: absolute;
+    top: calc(100% + 14px);
+    left: 50%;
+    transform: translateX(-50%) translateY(-6px);
+    min-width: 190px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-lg);
+    opacity: 0;
+    visibility: hidden;
+    transition: var(--transition);
+    z-index: 1100;
+}
+
+.nav-dropdown.open .nav-dropdown-menu {
+    opacity: 1;
+    visibility: visible;
+    transform: translateX(-50%) translateY(0);
+}
+
+.nav-dropdown-menu li a {
+    display: block;
+    padding: 9px 12px;
+    border-radius: var(--radius-sm);
+    font-size: 0.9rem;
+    white-space: nowrap;
+}
+
+.nav-dropdown-menu li a::after {
+    display: none;
+}
+
+.nav-dropdown-menu li a:hover {
+    background: var(--purple-bg);
+    color: var(--text-main);
+}
+
 /* ==========================================
    4. SECCIÓN HERO (INICIO)
    ========================================== */
 .hero {
     text-align: center;
     padding: var(--space-xl) 5%;
-    background:
-        radial-gradient(circle at 15% 20%, rgba(139, 92, 246, 0.28) 0%, transparent 48%),
-        radial-gradient(circle at 85% 15%, rgba(8, 145, 178, 0.26) 0%, transparent 46%),
-        radial-gradient(circle at 50% 95%, rgba(16, 185, 129, 0.24) 0%, transparent 50%),
-        radial-gradient(circle at 90% 90%, rgba(245, 158, 11, 0.2) 0%, transparent 40%);
+    background: transparent; /* Las manchas de colores viven en el <body>: todo fluye parejo, sin recuadros */
 }
 
 .hero h1 {
@@ -275,14 +353,16 @@ textarea:focus-visible,
     box-shadow: var(--shadow-sm);
 }
 
-/* Cada tarjeta vive en su propio color (Música=verde, Libros=turquesa, Partituras=amarillo) */
+/* Cada tarjeta vive en su propio color (Música=verde, Libros=turquesa, Partituras=amarillo, Radio Nicolaita=morado) */
 .hero-card:nth-child(1) { background: var(--green-bg);  border-color: var(--green); }
 .hero-card:nth-child(2) { background: var(--blue-bg);   border-color: var(--blue); }
 .hero-card:nth-child(3) { background: var(--yellow-bg); border-color: var(--yellow); }
+.hero-card:nth-child(4) { background: var(--purple-bg); border-color: var(--purple); }
 
 .hero-card:nth-child(1):hover { box-shadow: var(--shadow-lg), 0 0 0 4px rgba(52, 211, 153, 0.35); }
 .hero-card:nth-child(2):hover { box-shadow: var(--shadow-lg), 0 0 0 4px rgba(34, 211, 238, 0.35); }
 .hero-card:nth-child(3):hover { box-shadow: var(--shadow-lg), 0 0 0 4px rgba(251, 191, 36, 0.4); }
+.hero-card:nth-child(4):hover { box-shadow: var(--shadow-lg), 0 0 0 4px rgba(167, 139, 250, 0.4); }
 
 .hero-card:hover {
     transform: translateY(-6px) scale(1.02);
@@ -303,6 +383,27 @@ textarea:focus-visible,
     font-size: 0.85rem;
     color: var(--text-gray);
     margin: 0;
+}
+
+/* Recuadro del logo institucional, mostrado en la barra de navegación junto
+   al nombre "ACERVO", solo cuando el admin haya cargado uno (ver Gestiones
+   > Personalización) */
+.uni-logo-wrapper {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+}
+
+.uni-logo-img {
+    height: 44px;
+    width: auto;
+    max-width: 140px;
+    max-height: 44px;
+    object-fit: contain;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-sm);
+    padding: 3px 6px;
 }
 
 /* ==========================================
@@ -459,6 +560,32 @@ textarea:focus-visible,
 
 .section-header h2 {
     margin-bottom: var(--space-sm);
+}
+
+.section-subtitle {
+    color: var(--text-gray);
+    max-width: 680px;
+}
+
+/* ==========================================
+   6.1 "ACERCA DE": QUIÉNES SOMOS
+   ========================================== */
+.about-content {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-md);
+    padding: 32px 36px;
+    margin: var(--space-lg) 0;
+    max-width: 900px;
+}
+
+.about-content p {
+    color: var(--text-main);
+    font-size: 1rem;
+    line-height: 1.8;
+    white-space: pre-line;
+    margin: 0;
 }
 
 .custom-filters {
@@ -994,6 +1121,24 @@ textarea:focus-visible,
 
 .edit-track-actions .file-input-mini {
     max-width: 170px;
+}
+
+/* Vista previa del logo institucional dentro del panel de Personalización */
+.logo-preview-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 48px;
+}
+
+.logo-preview-img {
+    max-height: 48px;
+    max-width: 160px;
+    object-fit: contain;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-sm);
+    padding: 6px 10px;
 }
 
 /* ==========================================
@@ -1622,5 +1767,84 @@ body.role-admin li.super-admin-only {
     *::after {
         animation-duration: 0.001ms !important;
         transition-duration: 0.001ms !important;
+    }
+}
+
+/* ==========================================
+   17. PIE DE PÁGINA (CRÉDITOS, DERECHOS Y PRIVACIDAD)
+   ========================================== */
+.site-footer {
+    background: var(--bg-surface);
+    border-top: 1px solid var(--border-color);
+    margin-top: var(--space-xl);
+}
+
+.footer-inner {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: var(--space-lg);
+    padding: var(--space-lg) 5%;
+}
+
+.footer-col h4 {
+    color: var(--text-main);
+    font-size: 1rem;
+    margin: 0 0 10px 0;
+}
+
+.footer-col p {
+    color: var(--text-gray);
+    font-size: 0.85rem;
+    line-height: 1.6;
+    margin: 0;
+}
+
+.footer-links {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.footer-links a {
+    color: var(--text-gray);
+    text-decoration: none;
+    font-size: 0.85rem;
+    transition: var(--transition);
+}
+
+.footer-links a:hover {
+    color: var(--primary-text);
+}
+
+.footer-bottom {
+    border-top: 1px solid var(--border-color);
+    padding: var(--space-sm) 5%;
+    text-align: center;
+}
+
+.footer-bottom p {
+    color: var(--text-gray);
+    font-size: 0.8rem;
+    margin: 0;
+}
+
+@media (max-width: 900px) {
+    .footer-inner {
+        grid-template-columns: 1fr 1fr;
+    }
+}
+
+@media (max-width: 640px) {
+    .footer-inner {
+        grid-template-columns: 1fr;
+        text-align: center;
+        gap: var(--space-md);
+    }
+
+    .footer-links {
+        align-items: center;
     }
 }
